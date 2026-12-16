@@ -30,6 +30,9 @@
     undoBtn: document.getElementById('undoBtn'),
     nextRoundBtn: document.getElementById('nextRoundBtn'),
     resetMatchBtn: document.getElementById('resetMatchBtn'),
+    themeToggleBtn: document.getElementById('themeToggleBtn'),
+    themeIconSun: document.getElementById('themeIconSun'),
+    themeIconMoon: document.getElementById('themeIconMoon'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     soundIconOn: document.getElementById('soundIconOn'),
     soundIconOff: document.getElementById('soundIconOff'),
@@ -54,7 +57,8 @@
       nameO: 'Spieler 2',
       mode: 'free',
       alternateStarter: true,
-      soundEnabled: true
+      soundEnabled: true,
+      theme: 'dark'
     };
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -211,6 +215,14 @@
     els.undoBtn.disabled = state.history.length === 0 || roundOver;
   }
 
+  function renderTheme() {
+    const isDark = prefs.theme !== 'light';
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    els.themeToggleBtn.setAttribute('aria-pressed', String(isDark));
+    els.themeIconSun.classList.toggle('hidden', !isDark);
+    els.themeIconMoon.classList.toggle('hidden', isDark);
+  }
+
   function renderSoundToggle() {
     els.soundToggleBtn.setAttribute('aria-pressed', String(prefs.soundEnabled));
     els.soundIconOn.classList.toggle('hidden', !prefs.soundEnabled);
@@ -218,6 +230,7 @@
   }
 
   function render() {
+    renderTheme();
     renderBoard();
     renderStatusAndScores();
     renderSoundToggle();
@@ -277,6 +290,12 @@
     els.resetMatchBtn.addEventListener('click', () => {
       state = Engine.resetMatch(state);
       render();
+    });
+
+    els.themeToggleBtn.addEventListener('click', () => {
+      prefs.theme = prefs.theme === 'light' ? 'dark' : 'light';
+      savePrefs();
+      renderTheme();
     });
 
     els.soundToggleBtn.addEventListener('click', () => {
