@@ -1,0 +1,109 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Online = require('./online.js');
+
+function waitFor(fn, timeoutMs = 10000, label = 'condition') {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      try {
+        const val = fn();
+        if (val) {
+          clearInterval(timer);
+          resolve(val);
+        } else if (Date.now() - start > timeoutMs) {
+          clearInterval(timer);
+          reject(new Error(`Timeout waiting for ${label}`));
+        }
+      } catch (err) {
+        clearInterval(timer);
+        reject(err);
+      }
+    }, 30);
+  });
+}
+
+test('full 2-player online match synchronization over live broker', async () => {
+  const roomCode = Online.generateRoomCode(6);
+  let hostSnap = null;
+  let guestSnap = null;
+
+  const host = Online.createOnlineSession({
+    role: 'host',
+    roomCode,
+    playerName: 'Alice',
+    mode: 'bo3',
+    alternateStarter: true,
+    onUpdate: (snap) => {
+      hostSnap = snap;
+    }
+  });
+
+  host.start();
+  await waitFor(() => hostSnap && hostSnap.phase === 'waiting', 10000, 'host waiting');
+
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode,
+    playerName: 'Bob',
+    onUpdate: (snap) => {
+      guestSnap = snap;
+    }
+  });
+
+  guest.start();
+  await waitFor(
+    () => hostSnap?.phase === 'connected' && guestSnap?.phase === 'connected',
+    10000,
+    'both connected'
+  );
+
+  assert.equal(hostSnap.hostName, 'Alice');
+  assert.equal(hostSnap.guestName, 'Bob');
+  assert.equal(guestSnap.hostName, 'Alice');
+  assert.equal(guestSnap.guestName, 'Bob');
+  assert.equal(guestSnap.state.mode, 'bo3');
+
+  // Guest cannot play out of turn (X starts)
+  const badMove = guest.sendMove(0);
+  assert.equal(badMove.ok, false);
+
+  // Round 1: X (0), O (1), X (4), O (2), X (8) -> X wins
+  assert.equal(host.sendMove(0).ok, true);
+  await waitFor(() => guestSnap.state.board[0] === 'X', 6000, 'guest sees X at 0');
+
+  assert.equal(guest.sendMove(1).ok, true);
+  await waitFor(() => hostSnap.state.board[1] === 'O', 6000, 'host sees O at 1');
+
+  assert.equal(host.sendMove(4).ok, true);
+  await waitFor(() => guestSnap.state.board[4] === 'X', 6000, 'guest sees X at 4');
+
+  assert.equal(guest.sendMove(2).ok, true);
+  await waitFor(() => hostSnap.state.board[2] === 'O', 6000, 'host sees O at 2');
+
+  assert.equal(host.sendMove(8).ok, true);
+  await waitFor(() => guestSnap.state.winner === 'X', 6000, 'guest sees X win');
+
+  assert.equal(hostSnap.state.scores.X, 1);
+  assert.equal(guestSnap.state.scores.X, 1);
+
+  // Guest triggers next round (Round 2 starts with O because alternateStarter is true)
+  assert.equal(guest.sendNextRound(), true);
+  await waitFor(
+    () => hostSnap.state.round === 2 && guestSnap.state.round === 2,
+    6000,
+    'both advance to round 2'
+  );
+  assert.equal(hostSnap.state.currentPlayer, 'O');
+  assert.equal(guestSnap.state.currentPlayer, 'O');
+
+  // Guest (O) makes opening move in Round 2
+  assert.equal(guest.sendMove(4).ok, true);
+  await waitFor(() => hostSnap.state.board[4] === 'O', 6000, 'host sees O opening in round 2');
+
+  // Guest leaves -> Host sees opponent_left
+  guest.leave();
+  await waitFor(() => hostSnap.phase === 'opponent_left', 6000, 'host sees guest leave');
+
+  host.leave();
+});

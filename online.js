@@ -1,0 +1,442 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./game.js'), require('./mqtt-ws.js'));
+  } else {
+    root.TicTacToeOnline = factory(root.TicTacToeEngine, root.MqttWsClient);
+  }
+})(typeof self !== 'undefined' ? self : this, function (Engine, MqttWs) {
+  const DEFAULT_BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt'
+  ];
+  const TOPIC_PREFIX = 'ttt-rubenedel-v1/';
+  const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  function generateRoomCode(length = 6) {
+    let code = '';
+    for (let i = 0; i < length; i++) {
+      code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    }
+    return code;
+  }
+
+  function normalizeRoomCode(raw) {
+    return String(raw || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .trim();
+  }
+
+  function createOnlineSession(options = {}) {
+    const role = options.role === 'guest' ? 'guest' : 'host';
+    const mySymbol = role === 'host' ? 'X' : 'O';
+    const opponentSymbol = role === 'host' ? 'O' : 'X';
+    const roomCode =
+      role === 'host'
+        ? normalizeRoomCode(options.roomCode) || generateRoomCode(6)
+        : normalizeRoomCode(options.roomCode);
+
+    if (!roomCode || roomCode.length < 4) {
+      throw new Error('Ungültiger Raumcode.');
+    }
+
+    const topic = TOPIC_PREFIX + roomCode;
+    const senderId = `p_${Math.random().toString(36).slice(2, 10)}`;
+    const brokers = options.brokers || DEFAULT_BROKERS;
+    const clientFactory = options.clientFactory || MqttWs.createClient;
+    const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {};
+
+    let myName = (options.playerName || (role === 'host' ? 'Spieler 1' : 'Spieler 2')).trim();
+    let hostName = role === 'host' ? myName : 'Host';
+    let guestName = role === 'guest' ? myName : 'Gast';
+    let guestId = null;
+
+    let state = Engine.createGameState({
+      mode: options.mode || 'free',
+      alternateStarter: options.alternateStarter !== undefined ? options.alternateStarter : true
+    });
+
+    let phase = 'connecting';
+    let statusMessage = 'Verbinde mit Spielserver...';
+    let errorMessage = null;
+    let opponentConnected = false;
+    let lastOpponentSeenAt = 0;
+    let destroyed = false;
+
+    const seenResetIds = new Set();
+    let helloRetryTimer = null;
+    let helloAttempts = 0;
+    let heartbeatTimer = null;
+    let watchdogTimer = null;
+    let client = null;
+
+    function snapshot() {
+      return {
+        role,
+        mySymbol,
+        roomCode,
+        phase,
+        statusMessage,
+        errorMessage,
+        hostName,
+        guestName,
+        opponentConnected,
+        state
+      };
+    }
+
+    function notify() {
+      if (!destroyed) onUpdate(snapshot());
+    }
+
+    function clearTimers() {
+      if (helloRetryTimer) {
+        clearInterval(helloRetryTimer);
+        helloRetryTimer = null;
+      }
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      if (watchdogTimer) {
+        clearInterval(watchdogTimer);
+        watchdogTimer = null;
+      }
+    }
+
+    function publishJson(payload) {
+      if (!client) return false;
+      return client.publish(topic, JSON.stringify({ ...payload, senderId }));
+    }
+
+    function startHeartbeat() {
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (watchdogTimer) clearInterval(watchdogTimer);
+
+      heartbeatTimer = setInterval(() => {
+        if (destroyed) return;
+        if (phase === 'connected' || role === 'host') {
+          publishJson({ type: 'heartbeat', name: myName });
+        }
+      }, 4000);
+
+      watchdogTimer = setInterval(() => {
+        if (destroyed || !opponentConnected) return;
+        if (Date.now() - lastOpponentSeenAt > 15000) {
+          opponentConnected = false;
+          phase = 'opponent_left';
+          statusMessage = `${role === 'host' ? guestName : hostName} antwortet gerade nicht...`;
+          notify();
+        }
+      }, 3000);
+    }
+
+    function sendHelloLoop() {
+      if (helloRetryTimer) clearInterval(helloRetryTimer);
+      helloAttempts = 0;
+      const tryHello = () => {
+        if (destroyed || phase === 'connected') {
+          if (helloRetryTimer) {
+            clearInterval(helloRetryTimer);
+            helloRetryTimer = null;
+          }
+          return;
+        }
+        helloAttempts += 1;
+        if (helloAttempts > 8) {
+          clearInterval(helloRetryTimer);
+          helloRetryTimer = null;
+          phase = 'error';
+          errorMessage = 'Raum nicht gefunden oder Host ist nicht mehr online.';
+          statusMessage = errorMessage;
+          notify();
+          return;
+        }
+        publishJson({ type: 'hello', name: myName });
+      };
+      tryHello();
+      helloRetryTimer = setInterval(tryHello, 1500);
+    }
+
+    function handleMessage(msg) {
+      if (!msg || typeof msg !== 'object' || msg.senderId === senderId) return;
+
+      lastOpponentSeenAt = Date.now();
+
+      if (msg.type === 'hello' && role === 'host') {
+        if (!guestId || guestId === msg.senderId || !opponentConnected) {
+          guestId = msg.senderId;
+          guestName = (msg.name || 'Spieler 2').trim() || 'Spieler 2';
+          opponentConnected = true;
+          phase = 'connected';
+          errorMessage = null;
+          statusMessage = `Verbunden mit ${guestName}`;
+          publishJson({
+            type: 'welcome',
+            guestId,
+            hostName,
+            guestName,
+            state
+          });
+          startHeartbeat();
+          notify();
+        } else {
+          publishJson({ type: 'room_full', targetId: msg.senderId });
+        }
+        return;
+      }
+
+      if (msg.type === 'welcome' && role === 'guest') {
+        if (msg.guestId !== senderId) return;
+        if (helloRetryTimer) {
+          clearInterval(helloRetryTimer);
+          helloRetryTimer = null;
+        }
+        hostName = (msg.hostName || 'Spieler 1').trim() || 'Spieler 1';
+        guestName = myName;
+        state = msg.state;
+        opponentConnected = true;
+        phase = 'connected';
+        errorMessage = null;
+        statusMessage = `Verbunden mit ${hostName}`;
+        startHeartbeat();
+        notify();
+        return;
+      }
+
+      if (msg.type === 'room_full' && role === 'guest' && msg.targetId === senderId) {
+        clearTimers();
+        phase = 'error';
+        errorMessage = 'Dieser Raum ist bereits voll (2 Spieler).';
+        statusMessage = errorMessage;
+        notify();
+        return;
+      }
+
+      if (msg.type === 'heartbeat') {
+        if (phase === 'opponent_left') {
+          phase = 'connected';
+          opponentConnected = true;
+          statusMessage = `Wieder verbunden mit ${role === 'host' ? guestName : hostName}`;
+          notify();
+        }
+        return;
+      }
+
+      if (msg.type === 'name_update') {
+        const clean = (msg.name || '').trim();
+        if (clean) {
+          if (role === 'host') guestName = clean;
+          else hostName = clean;
+          notify();
+        }
+        return;
+      }
+
+      if (msg.type === 'move') {
+        if (msg.symbol !== opponentSymbol) return;
+        if (msg.round !== state.round || msg.moveCount !== state.history.length) {
+          if (role === 'guest') {
+            publishJson({ type: 'sync_request' });
+          }
+          return;
+        }
+        const res = Engine.makeMove(state, msg.index);
+        if (res.ok) {
+          state = res.state;
+          notify();
+        }
+        return;
+      }
+
+      if (msg.type === 'next_round') {
+        if (msg.fromRound === state.round && (state.winner || state.isDraw || state.matchWinner)) {
+          state = Engine.startNextRound(state);
+          notify();
+        }
+        return;
+      }
+
+      if (msg.type === 'reset_match') {
+        if (msg.resetId && seenResetIds.has(msg.resetId)) return;
+        if (msg.resetId) seenResetIds.add(msg.resetId);
+        state = Engine.resetMatch(state);
+        notify();
+        return;
+      }
+
+      if (msg.type === 'sync_request' && role === 'host') {
+        publishJson({
+          type: 'sync',
+          hostName,
+          guestName,
+          state
+        });
+        return;
+      }
+
+      if (msg.type === 'sync' && role === 'guest') {
+        state = msg.state;
+        if (msg.hostName) hostName = msg.hostName;
+        if (msg.guestName) guestName = msg.guestName;
+        notify();
+        return;
+      }
+
+      if (msg.type === 'leave') {
+        opponentConnected = false;
+        phase = 'opponent_left';
+        statusMessage = `${role === 'host' ? guestName : hostName} hat den Raum verlassen.`;
+        if (role === 'host') {
+          guestId = null;
+        }
+        notify();
+      }
+    }
+
+    function start() {
+      client = clientFactory(brokers);
+      client.subscribe(topic);
+
+      client.on('connect', () => {
+        if (destroyed) return;
+        if (role === 'host' && phase === 'connecting') {
+          statusMessage = 'Raum wird vorbereitet...';
+          notify();
+        } else if (role === 'guest' && phase === 'connecting') {
+          statusMessage = `Trete Raum ${roomCode} bei...`;
+          notify();
+        }
+      });
+
+      client.on('subscribed', () => {
+        if (destroyed) return;
+        if (role === 'host') {
+          if (phase === 'connecting') {
+            phase = 'waiting';
+            statusMessage = 'Warte auf Mitspieler...';
+            notify();
+          } else if (phase === 'connected') {
+            publishJson({ type: 'sync', hostName, guestName, state });
+          }
+        } else {
+          if (phase === 'connecting' || phase === 'waiting') {
+            phase = 'waiting';
+            statusMessage = `Suche Raum ${roomCode}...`;
+            notify();
+            sendHelloLoop();
+          } else if (phase === 'connected') {
+            publishJson({ type: 'hello', name: myName });
+          }
+        }
+      });
+
+      client.on('message', (t, rawPayload) => {
+        if (t !== topic || destroyed) return;
+        try {
+          const msg = JSON.parse(rawPayload);
+          handleMessage(msg);
+        } catch {
+          // Ignore malformed JSON
+        }
+      });
+
+      client.on('close', () => {
+        if (destroyed || phase === 'error') return;
+        statusMessage = 'Verbindung unterbrochen, verbinde neu...';
+        notify();
+      });
+
+      client.on('error', (err) => {
+        if (destroyed) return;
+        clearTimers();
+        phase = 'error';
+        errorMessage = err.message || 'Verbindung zum Online-Server fehlgeschlagen.';
+        statusMessage = errorMessage;
+        notify();
+      });
+
+      client.connect();
+    }
+
+    function sendMove(index) {
+      if (phase !== 'connected' || state.currentPlayer !== mySymbol) {
+        return { ok: false, reason: 'not_your_turn' };
+      }
+      const prevMoveCount = state.history.length;
+      const res = Engine.makeMove(state, index);
+      if (!res.ok) return res;
+      state = res.state;
+      publishJson({
+        type: 'move',
+        symbol: mySymbol,
+        index,
+        round: state.round,
+        moveCount: prevMoveCount
+      });
+      notify();
+      return { ok: true, state };
+    }
+
+    function sendNextRound() {
+      if (phase !== 'connected') return false;
+      if (!(state.winner || state.isDraw || state.matchWinner)) return false;
+      const fromRound = state.round;
+      state = Engine.startNextRound(state);
+      publishJson({ type: 'next_round', fromRound });
+      notify();
+      return true;
+    }
+
+    function sendResetMatch() {
+      if (phase !== 'connected' && role !== 'host') return false;
+      const resetId = `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      seenResetIds.add(resetId);
+      state = Engine.resetMatch(state);
+      publishJson({ type: 'reset_match', resetId });
+      notify();
+      return true;
+    }
+
+    function updateName(newName) {
+      const clean = (newName || '').trim() || (role === 'host' ? 'Spieler 1' : 'Spieler 2');
+      myName = clean;
+      if (role === 'host') hostName = clean;
+      else guestName = clean;
+      if (phase === 'connected') {
+        publishJson({ type: 'name_update', name: clean });
+      }
+      notify();
+    }
+
+    function leave() {
+      if (destroyed) return;
+      if (client) {
+        publishJson({ type: 'leave', name: myName });
+      }
+      destroyed = true;
+      clearTimers();
+      if (client) {
+        client.close();
+        client = null;
+      }
+    }
+
+    return {
+      start,
+      sendMove,
+      sendNextRound,
+      sendResetMatch,
+      updateName,
+      leave,
+      getSnapshot: snapshot
+    };
+  }
+
+  return {
+    DEFAULT_BROKERS,
+    generateRoomCode,
+    normalizeRoomCode,
+    createOnlineSession
+  };
+});
