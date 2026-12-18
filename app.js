@@ -2,6 +2,7 @@
   const ClassicEngine = window.TicTacToeEngine;
   const UltimateEngine = window.UltimateTicTacToeEngine;
   const Online = window.TicTacToeOnline;
+  const QR = window.TicTacToeQR;
   const STORAGE_KEY = 'ttt_local_duel_prefs_v1';
 
   const LINE_COORDS = {
@@ -56,10 +57,12 @@
     joinRoomForm: document.getElementById('joinRoomForm'),
     joinRoomCodeInput: document.getElementById('joinRoomCodeInput'),
     joinRoomBtn: document.getElementById('joinRoomBtn'),
+    scanQrBtn: document.getElementById('scanQrBtn'),
     lobbyErrorText: document.getElementById('lobbyErrorText'),
     onlineWaitingBox: document.getElementById('onlineWaitingBox'),
     onlineLobbyStatus: document.getElementById('onlineLobbyStatus'),
     roomCodeSection: document.getElementById('roomCodeSection'),
+    roomQrContainer: document.getElementById('roomQrContainer'),
     roomCodeDisplay: document.getElementById('roomCodeDisplay'),
     copyCodeBtn: document.getElementById('copyCodeBtn'),
     copyInviteBtn: document.getElementById('copyInviteBtn'),
@@ -69,7 +72,20 @@
     onlineGameBanner: document.getElementById('onlineGameBanner'),
     onlineConnDot: document.getElementById('onlineConnDot'),
     onlineConnLabel: document.getElementById('onlineConnLabel'),
+    showGameQrBtn: document.getElementById('showGameQrBtn'),
     copyGameInviteBtn: document.getElementById('copyGameInviteBtn'),
+
+    qrShareModal: document.getElementById('qrShareModal'),
+    closeQrShareBtn: document.getElementById('closeQrShareBtn'),
+    modalQrContainer: document.getElementById('modalQrContainer'),
+    modalRoomCode: document.getElementById('modalRoomCode'),
+    modalCopyInviteBtn: document.getElementById('modalCopyInviteBtn'),
+
+    qrScannerModal: document.getElementById('qrScannerModal'),
+    closeQrScannerBtn: document.getElementById('closeQrScannerBtn'),
+    qrVideo: document.getElementById('qrVideo'),
+    qrScannerStatus: document.getElementById('qrScannerStatus'),
+    qrFileInput: document.getElementById('qrFileInput'),
 
     settingsPanel: document.getElementById('settingsPanel'),
     playerXNameInput: document.getElementById('playerXNameInput'),
@@ -113,6 +129,9 @@
   let onlineSession = null;
   let onlineSnapshot = null;
   let prevOnlineMoveKey = '';
+  let lastRenderedQrRoom = '';
+  let qrStream = null;
+  let qrScanTimer = null;
   let audioCtx = null;
 
   function loadPrefs() {
@@ -331,6 +350,9 @@
     }
     onlineSnapshot = null;
     prevOnlineMoveKey = '';
+    lastRenderedQrRoom = '';
+    closeQrShareModal();
+    closeQrScanner();
   }
 
   function renderVariantSelector() {
@@ -396,6 +418,10 @@
     if (onlineSnapshot.role === 'host') {
       els.roomCodeSection.classList.remove('hidden');
       els.roomCodeDisplay.textContent = onlineSnapshot.roomCode;
+      if (QR && lastRenderedQrRoom !== onlineSnapshot.roomCode) {
+        els.roomQrContainer.innerHTML = QR.generate(getInviteUrl(onlineSnapshot.roomCode)).toSvg();
+        lastRenderedQrRoom = onlineSnapshot.roomCode;
+      }
     } else {
       els.roomCodeSection.classList.add('hidden');
     }
@@ -706,6 +732,129 @@
     render();
   }
 
+  function extractRoomCodeFromQrText(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return '';
+    try {
+      const parsed = new URL(text);
+      const param = parsed.searchParams.get('room');
+      if (param) return Online.normalizeRoomCode(param);
+    } catch {
+      // Not a full URL; fall through to raw room code parsing
+    }
+    const match = text.match(/room=([A-Za-z0-9]+)/i);
+    if (match) return Online.normalizeRoomCode(match[1]);
+    return Online.normalizeRoomCode(text);
+  }
+
+  function openQrShareModal() {
+    if (!onlineSnapshot || !QR) return;
+    const code = onlineSnapshot.roomCode;
+    els.modalQrContainer.innerHTML = QR.generate(getInviteUrl(code)).toSvg();
+    els.modalRoomCode.textContent = code;
+    els.qrShareModal.classList.remove('hidden');
+  }
+
+  function closeQrShareModal() {
+    els.qrShareModal.classList.add('hidden');
+  }
+
+  function stopQrScannerStream() {
+    if (qrScanTimer) {
+      clearInterval(qrScanTimer);
+      qrScanTimer = null;
+    }
+    if (qrStream) {
+      qrStream.getTracks().forEach((t) => t.stop());
+      qrStream = null;
+    }
+    els.qrVideo.srcObject = null;
+  }
+
+  function closeQrScanner() {
+    stopQrScannerStream();
+    els.qrScannerModal.classList.add('hidden');
+  }
+
+  function handleScannedQrText(rawText) {
+    const code = extractRoomCodeFromQrText(rawText);
+    if (!code || code.length < 4) {
+      els.qrScannerStatus.textContent = 'Kein gültiger Tic-Tac-Toe-Raumcode erkannt.';
+      return false;
+    }
+    closeQrScanner();
+    els.joinRoomCodeInput.value = code;
+    startOnlineGuest(code);
+    return true;
+  }
+
+  async function openQrScanner() {
+    els.qrScannerModal.classList.remove('hidden');
+    els.qrScannerStatus.textContent = 'Kamera wird gestartet...';
+
+    const hasBarcodeDetector = typeof window.BarcodeDetector !== 'undefined';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      els.qrScannerStatus.textContent =
+        'Kein Kamerazugriff verfügbar. Wähle unten ein QR-Code-Bild aus.';
+      return;
+    }
+
+    try {
+      qrStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false
+      });
+      els.qrVideo.srcObject = qrStream;
+      await els.qrVideo.play();
+
+      if (!hasBarcodeDetector) {
+        els.qrScannerStatus.textContent =
+          'Live-Scan wird von diesem Browser nicht unterstützt. Nutze deine Smartphone-Kamera oder wähle ein QR-Code-Bild aus.';
+        return;
+      }
+
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      els.qrScannerStatus.textContent = 'Halte den QR-Code in das Feld...';
+
+      qrScanTimer = setInterval(async () => {
+        if (!qrStream || els.qrVideo.readyState < 2) return;
+        try {
+          const codes = await detector.detect(els.qrVideo);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            handleScannedQrText(codes[0].rawValue);
+          }
+        } catch {
+          // Ignore single-frame detection errors
+        }
+      }, 280);
+    } catch {
+      els.qrScannerStatus.textContent =
+        'Kamerazugriff verweigert oder keine Kamera gefunden. Wähle ein QR-Code-Bild aus.';
+    }
+  }
+
+  async function handleQrImageFile(file) {
+    if (!file) return;
+    if (typeof window.BarcodeDetector === 'undefined') {
+      els.qrScannerStatus.textContent =
+        'Dieser Browser unterstützt BarcodeDetector nicht. Scanne mit der Smartphone-Kamera oder gib den Code direkt ein.';
+      return;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const codes = await detector.detect(bitmap);
+      if (bitmap.close) bitmap.close();
+      if (codes && codes.length > 0 && codes[0].rawValue) {
+        handleScannedQrText(codes[0].rawValue);
+      } else {
+        els.qrScannerStatus.textContent = 'Im Bild wurde kein QR-Code gefunden.';
+      }
+    } catch {
+      els.qrScannerStatus.textContent = 'Bild konnte nicht ausgewertet werden.';
+    }
+  }
+
   function startOnlineHost() {
     cleanupOnlineSession();
     const myName = (els.onlineNameInput.value || '').trim() || 'Spieler 1';
@@ -886,6 +1035,32 @@
       }
     });
 
+    els.showGameQrBtn.addEventListener('click', openQrShareModal);
+    els.closeQrShareBtn.addEventListener('click', closeQrShareModal);
+    els.qrShareModal.addEventListener('click', (e) => {
+      if (e.target === els.qrShareModal) closeQrShareModal();
+    });
+    els.modalCopyInviteBtn.addEventListener('click', () => {
+      if (onlineSnapshot) {
+        copyTextWithFeedback(
+          els.modalCopyInviteBtn,
+          getInviteUrl(onlineSnapshot.roomCode),
+          'Einladungslink kopieren'
+        );
+      }
+    });
+
+    els.scanQrBtn.addEventListener('click', openQrScanner);
+    els.closeQrScannerBtn.addEventListener('click', closeQrScanner);
+    els.qrScannerModal.addEventListener('click', (e) => {
+      if (e.target === els.qrScannerModal) closeQrScanner();
+    });
+    els.qrFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      handleQrImageFile(file);
+      e.target.value = '';
+    });
+
     els.copyGameInviteBtn.addEventListener('click', () => {
       if (onlineSnapshot) {
         copyTextWithFeedback(
@@ -988,6 +1163,11 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeQrShareModal();
+        closeQrScanner();
+        return;
+      }
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
         return;
       }

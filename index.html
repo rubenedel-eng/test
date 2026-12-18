@@ -167,6 +167,19 @@
             <input id="joinRoomCodeInput" type="text" maxlength="8" placeholder="Raumcode (z. B. K7M9P2)" autocomplete="off" spellcheck="false" aria-label="Raumcode eingeben" />
             <button id="joinRoomBtn" class="btn btn-secondary" type="submit">Beitreten</button>
           </form>
+          <button id="scanQrBtn" class="btn btn-secondary btn-full qr-scan-trigger" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <rect x="7" y="7" width="4" height="4"></rect>
+              <rect x="13" y="7" width="4" height="4"></rect>
+              <rect x="7" y="13" width="4" height="4"></rect>
+              <path d="M13 13h4v4h-4z"></path>
+            </svg>
+            <span>QR-Code scannen</span>
+          </button>
           <p id="lobbyErrorText" class="error-text hidden" role="alert"></p>
         </div>
       </div>
@@ -178,6 +191,10 @@
         </div>
 
         <div id="roomCodeSection" class="room-code-box hidden">
+          <div id="roomQrBox" class="qr-box">
+            <div id="roomQrContainer" class="qr-svg-frame"></div>
+            <span class="qr-caption">Mit Smartphone-Kamera oder im Spiel scannen</span>
+          </div>
           <span class="room-code-label">Raumcode zum Teilen</span>
           <div id="roomCodeDisplay" class="room-code-value">------</div>
           <div class="share-actions">
@@ -197,7 +214,10 @@
           <span id="onlineConnDot" class="conn-dot connected" aria-hidden="true"></span>
           <span id="onlineConnLabel" class="online-conn-label">Verbunden</span>
         </div>
-        <button id="copyGameInviteBtn" class="mini-copy-btn" type="button">Link kopieren</button>
+        <div class="online-banner-actions">
+          <button id="showGameQrBtn" class="mini-copy-btn" type="button">QR-Code</button>
+          <button id="copyGameInviteBtn" class="mini-copy-btn" type="button">Link kopieren</button>
+        </div>
       </section>
 
       <section id="settingsPanel" class="settings-panel hidden" aria-label="Spieleinstellungen">
@@ -308,8 +328,42 @@
     </div>
   </main>
 
+  <!-- QR SHARE MODAL (Im Spiel) -->
+  <div id="qrShareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrShareTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="qrShareTitle">Per QR-Code beitreten</h3>
+        <button id="closeQrShareBtn" class="icon-btn" type="button" aria-label="Schließen">✕</button>
+      </div>
+      <div id="modalQrContainer" class="qr-svg-frame"></div>
+      <div id="modalRoomCode" class="room-code-value">------</div>
+      <p class="modal-hint">Scanne diesen Code mit dem zweiten Gerät oder kopiere den Einladungslink.</p>
+      <button id="modalCopyInviteBtn" class="btn btn-primary btn-full" type="button">Einladungslink kopieren</button>
+    </div>
+  </div>
+
+  <!-- QR SCANNER MODAL -->
+  <div id="qrScannerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrScannerTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="qrScannerTitle">QR-Code scannen</h3>
+        <button id="closeQrScannerBtn" class="icon-btn" type="button" aria-label="Scanner schließen">✕</button>
+      </div>
+      <div id="scannerPreviewWrap" class="scanner-preview-wrap">
+        <video id="qrVideo" class="scanner-video" autoplay playsinline muted></video>
+        <div class="scanner-reticle" aria-hidden="true"></div>
+      </div>
+      <p id="qrScannerStatus" class="modal-hint">Kamera wird gestartet...</p>
+      <label class="btn btn-secondary btn-full qr-file-label">
+        <span>QR-Code-Bild auswählen</span>
+        <input id="qrFileInput" type="file" accept="image/*" class="hidden" />
+      </label>
+    </div>
+  </div>
+
   <script src="game.js"></script>
   <script src="ultimate.js"></script>
+  <script src="qr.js"></script>
   <script src="mqtt-ws.js"></script>
   <script src="online.js"></script>
   <script src="app.js"></script>
