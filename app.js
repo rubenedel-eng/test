@@ -173,6 +173,8 @@
     connect4BoardWrapper: document.getElementById('connect4BoardWrapper'),
     connect4ColBar: document.getElementById('connect4ColBar'),
     connect4Board: document.getElementById('connect4Board'),
+    connect4WinLineSvg: document.getElementById('connect4WinLineSvg'),
+    connect4WinLine: document.getElementById('connect4WinLine'),
 
     turnTimerPill: document.getElementById('turnTimerPill'),
     turnTimerText: document.getElementById('turnTimerText'),
@@ -204,6 +206,7 @@
   let c4CellRefs = [];
   let c4ColIndicators = [];
   let c4HoverCol = -1;
+  let c4SoundTimers = [];
   let prefs = loadPrefs();
   let activeBotHumanSymbol = prefs.botHumanSymbol === 'O' ? 'O' : 'X';
   let currentScreen = 'game_select'; // 'game_select' | 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
@@ -336,6 +339,14 @@
         playNote(440, now, 0.09, 0.07, 'triangle');
       } else if (type === 'O') {
         playNote(554.37, now, 0.09, 0.07, 'triangle');
+      } else if (type === 'c4_clack_x') {
+        playNote(215, now, 0.07, 0.14, 'triangle');
+        playNote(520, now, 0.028, 0.045, 'square');
+      } else if (type === 'c4_clack_o') {
+        playNote(255, now, 0.07, 0.14, 'triangle');
+        playNote(600, now, 0.028, 0.045, 'square');
+      } else if (type === 'c4_tap') {
+        playNote(320, now, 0.035, 0.05, 'sine');
       } else if (type === 'win') {
         playNote(523.25, now, 0.12, 0.08);
         playNote(659.25, now + 0.09, 0.12, 0.08);
@@ -350,6 +361,34 @@
       }
     } catch {
       // Ignore audio failures
+    }
+  }
+
+  function getC4DropDurationMs(row) {
+    const safeRow = Math.max(0, Math.min(5, Number(row) || 0));
+    return Math.round(180 + Math.sqrt(safeRow + 1) * 95);
+  }
+
+  function cancelPendingC4Audio() {
+    while (c4SoundTimers.length > 0) {
+      clearTimeout(c4SoundTimers.pop());
+    }
+  }
+
+  function playConnect4MoveSound(state, player) {
+    cancelPendingC4Audio();
+    const row = state.lastMove ? state.lastMove.row : 3;
+    const dropDur = getC4DropDurationMs(row);
+    const impactMs = Math.round(dropDur * 0.58);
+    const bounceMs = Math.round(dropDur * 0.85);
+    const clackType = player === 'O' ? 'c4_clack_o' : 'c4_clack_x';
+
+    c4SoundTimers.push(setTimeout(() => playTone(clackType), impactMs));
+    c4SoundTimers.push(setTimeout(() => playTone('c4_tap'), bounceMs));
+    if (state.winner) {
+      c4SoundTimers.push(setTimeout(() => playTone('win'), impactMs + 110));
+    } else if (state.isDraw) {
+      c4SoundTimers.push(setTimeout(() => playTone('draw'), impactMs + 90));
     }
   }
 
@@ -503,8 +542,12 @@
     c4CellRefs = [];
 
     for (let c = 0; c < 7; c++) {
-      const ind = document.createElement('div');
+      const ind = document.createElement('button');
+      ind.type = 'button';
       ind.className = 'c4-col-indicator';
+      ind.dataset.col = String(c);
+      ind.tabIndex = -1;
+      ind.setAttribute('aria-label', `Spalte ${c + 1} einwerfen`);
       els.connect4ColBar.appendChild(ind);
       c4ColIndicators.push(ind);
     }
@@ -526,6 +569,7 @@
 
   function setScreen(nextScreen) {
     cancelPendingBotMove();
+    cancelPendingC4Audio();
     resetTurnTimerKey();
     c4HoverCol = -1;
     if (currentScreen === 'online' || currentScreen === 'lobby') {
@@ -672,6 +716,7 @@
     const ultimateMode = isUltimateActive();
     const c4Mode = isConnect4Active();
 
+    els.appShell.classList.toggle('hub-mode', currentScreen === 'game_select');
     els.appShell.classList.toggle('ultimate-mode', ultimateMode);
     els.appShell.classList.toggle('connect4-mode', c4Mode);
     els.classicBoardWrapper.classList.toggle('hidden', ultimateMode || c4Mode);
@@ -922,32 +967,97 @@
     }
   }
 
+  function updateConnect4WinLine(state) {
+    if (!els.connect4WinLineSvg || !els.connect4WinLine || !els.connect4Board) return;
+    if (!state || state.variant !== 'connect4' || !state.winningLine || state.winningLine.length < 4) {
+      els.connect4WinLineSvg.classList.remove('visible');
+      return;
+    }
+
+    const boardRect = els.connect4Board.getBoundingClientRect();
+    if (!boardRect.width || !boardRect.height) return;
+
+    const firstCell = c4CellRefs[state.winningLine[0]];
+    const lastCell = c4CellRefs[state.winningLine[state.winningLine.length - 1]];
+    if (!firstCell || !lastCell) return;
+
+    const r1 = firstCell.getBoundingClientRect();
+    const r2 = lastCell.getBoundingClientRect();
+
+    const x1 = r1.left - boardRect.left + r1.width / 2;
+    const y1 = r1.top - boardRect.top + r1.height / 2;
+    const x2 = r2.left - boardRect.left + r2.width / 2;
+    const y2 = r2.top - boardRect.top + r2.height / 2;
+
+    els.connect4WinLineSvg.setAttribute('viewBox', `0 0 ${boardRect.width} ${boardRect.height}`);
+    els.connect4WinLine.setAttribute('x1', x1.toFixed(1));
+    els.connect4WinLine.setAttribute('y1', y1.toFixed(1));
+    els.connect4WinLine.setAttribute('x2', x2.toFixed(1));
+    els.connect4WinLine.setAttribute('y2', y2.toFixed(1));
+    els.connect4WinLine.style.strokeWidth = String(Math.max(4, Math.min(8, r1.width * 0.14)));
+    els.connect4WinLineSvg.classList.add('visible');
+  }
+
   function renderConnect4Board(state, canAct) {
     const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
     const lastIdx = state.lastMove ? state.lastMove.index : -1;
-    const winSet = state.winningLine ? new Set(state.winningLine) : null;
+    const winLine = state.winningLine || null;
 
     for (let idx = 0; idx < c4CellRefs.length; idx++) {
       const cell = c4CellRefs[idx];
       const value = state.board[idx];
       const existingValue = cell.dataset.value || '';
+      const row = Math.floor(idx / 7);
+      const col = idx % 7;
 
       if (value && existingValue !== value) {
-        cell.innerHTML = `<span class="c4-disc ${value === 'X' ? 'x' : 'o'}"></span>`;
+        const shouldAnimateDrop = idx === lastIdx && state.history.length > 0;
+        const disc = document.createElement('span');
+        disc.className = `c4-disc ${value === 'X' ? 'x' : 'o'}${shouldAnimateDrop ? ' dropping' : ''}`;
+        if (shouldAnimateDrop) {
+          const dropDur = getC4DropDurationMs(row);
+          const impactDelay = Math.round(dropDur * 0.58);
+          disc.style.setProperty(
+            '--drop-from',
+            `calc(-${(row + 1.35) * 100}% - ${row + 1} * var(--c4-gap))`
+          );
+          disc.style.setProperty('--drop-dur', `${dropDur}ms`);
+          cell.style.setProperty(
+            '--ripple-color',
+            value === 'X' ? 'var(--x-color)' : 'var(--o-color)'
+          );
+          cell.style.setProperty('--impact-delay', `${impactDelay}ms`);
+          cell.classList.remove('impact-ripple');
+          // Force reflow so rapid consecutive drops in the same slot trigger cleanly
+          void cell.offsetWidth;
+          cell.classList.add('impact-ripple');
+        } else {
+          cell.classList.remove('impact-ripple');
+        }
+        cell.innerHTML = '';
+        cell.appendChild(disc);
         cell.dataset.value = value;
       } else if (!value && existingValue !== '') {
         cell.innerHTML = '';
         cell.dataset.value = '';
+        cell.classList.remove('impact-ripple');
       }
 
-      const col = idx % 7;
       const colFull = Connect4Engine.getDropRow(state.board, col) === -1;
       cell.disabled = roundOver || !canAct || colFull;
       cell.classList.toggle('last-move', idx === lastIdx);
-      cell.classList.toggle('win-cell', winSet ? winSet.has(idx) : false);
+
+      const winOrder = winLine ? winLine.indexOf(idx) : -1;
+      cell.classList.toggle('win-cell', winOrder !== -1);
+      if (winOrder !== -1) {
+        cell.style.setProperty('--win-delay', `${winOrder * 85}ms`);
+      } else {
+        cell.style.removeProperty('--win-delay');
+      }
     }
 
     updateConnect4Hover(state, canAct);
+    requestAnimationFrame(() => updateConnect4WinLine(state));
   }
 
   function renderBoard() {
@@ -1130,8 +1240,8 @@
         : 'Dein Zug bestimmt das nächste aktive Teilfeld. <kbd>Strg+Z</kbd> macht den letzten Zug rückgängig, <kbd>Leertaste</kbd> startet die nächste Runde.';
     } else if (isC4) {
       els.keyboardHint.innerHTML = isOnline
-        ? 'Klicke eine Spalte an oder nutze <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Leertaste</kbd> startet die nächste Runde.'
-        : 'Klicke eine Spalte an oder nutze <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Strg+Z</kbd> rückgängig, <kbd>Leertaste</kbd> nächste Runde.';
+        ? 'Spalte antippen oder <kbd>←</kbd><kbd>→</kbd> + <kbd>Enter</kbd> / <kbd>1</kbd>–<kbd>7</kbd>.'
+        : 'Spalte antippen oder <kbd>←</kbd><kbd>→</kbd> + <kbd>Enter</kbd> / <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Strg+Z</kbd> rückgängig.';
     } else {
       els.keyboardHint.innerHTML =
         'Tipp: Du kannst auch die Tasten <kbd>1</kbd>–<kbd>9</kbd> für die Felder und <kbd>Leertaste</kbd> für die nächste Runde nutzen.';
@@ -1174,9 +1284,15 @@
 
       if (!result.ok) return;
       localState = result.state;
-      if (localState.winner) playTone('win');
-      else if (localState.isDraw) playTone('draw');
-      else playTone(movingSymbol);
+      if (localState.variant === 'connect4') {
+        playConnect4MoveSound(localState, movingSymbol);
+      } else if (localState.winner) {
+        playTone('win');
+      } else if (localState.isDraw) {
+        playTone('draw');
+      } else {
+        playTone(movingSymbol);
+      }
       render();
     }, delayMs);
   }
@@ -1365,9 +1481,17 @@
           const lastIdx = nextState.history[nextState.history.length - 1];
           mover = nextState.board[lastIdx];
         }
-        if (nextState.winner) playTone('win');
-        else if (nextState.isDraw) playTone('draw');
-        else if (mover && mover !== snap.mySymbol) playTone(mover);
+        if (nextState.variant === 'connect4' && mover) {
+          if (mover !== snap.mySymbol) {
+            playConnect4MoveSound(nextState, mover);
+          }
+        } else if (nextState.winner) {
+          playTone('win');
+        } else if (nextState.isDraw) {
+          playTone('draw');
+        } else if (mover && mover !== snap.mySymbol) {
+          playTone(mover);
+        }
       }
       prevOnlineMoveKey = nextKey;
     } else {
@@ -1715,10 +1839,7 @@
       const movingSymbol = onlineSnapshot.mySymbol;
       const res = onlineSession.sendMove(col);
       if (!res.ok) return;
-      const st = res.state;
-      if (st.winner) playTone('win');
-      else if (st.isDraw) playTone('draw');
-      else playTone(movingSymbol);
+      playConnect4MoveSound(res.state, movingSymbol);
       return;
     }
 
@@ -1731,13 +1852,7 @@
     if (!result.ok) return;
 
     localState = result.state;
-    if (localState.winner) {
-      playTone('win');
-    } else if (localState.isDraw) {
-      playTone('draw');
-    } else {
-      playTone(movingPlayer);
-    }
+    playConnect4MoveSound(localState, movingPlayer);
     render();
   }
 
@@ -2042,6 +2157,37 @@
       handleUltimateCellClick(b, c);
     });
 
+    els.connect4ColBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.c4-col-indicator');
+      if (!btn) return;
+      handleConnect4ColClick(Number(btn.dataset.col));
+    });
+
+    els.connect4ColBar.addEventListener('pointerover', (e) => {
+      const btn = e.target.closest('.c4-col-indicator');
+      if (!btn) return;
+      const col = Number(btn.dataset.col);
+      if (col === c4HoverCol) return;
+      c4HoverCol = col;
+      const state = getActiveState();
+      if (state.variant !== 'connect4') return;
+      const isOnline = currentScreen === 'online' && onlineSnapshot;
+      const isBotTurn = currentScreen === 'bot' && state.currentPlayer === getBotSymbol();
+      const canAct =
+        !isBotTurn &&
+        (!isOnline ||
+          (onlineSnapshot.phase === 'connected' && state.currentPlayer === onlineSnapshot.mySymbol));
+      updateConnect4Hover(state, canAct);
+    });
+
+    els.connect4ColBar.addEventListener('pointerleave', () => {
+      if (c4HoverCol === -1) return;
+      c4HoverCol = -1;
+      const state = getActiveState();
+      if (state.variant !== 'connect4') return;
+      updateConnect4Hover(state, false);
+    });
+
     els.connect4Board.addEventListener('click', (e) => {
       const btn = e.target.closest('.c4-cell');
       if (!btn || btn.disabled) return;
@@ -2074,9 +2220,13 @@
       updateConnect4Hover(state, false);
     });
 
-    els.undoBtn.addEventListener('click', performUndo);
+    els.undoBtn.addEventListener('click', () => {
+      cancelPendingC4Audio();
+      performUndo();
+    });
 
     els.nextRoundBtn.addEventListener('click', () => {
+      cancelPendingC4Audio();
       if (currentScreen === 'online' && onlineSession) {
         onlineSession.sendNextRound();
         return;
@@ -2091,6 +2241,7 @@
     });
 
     els.resetMatchBtn.addEventListener('click', () => {
+      cancelPendingC4Audio();
       if (currentScreen === 'online' && onlineSession) {
         resetTurnTimerKey();
         onlineSession.sendResetMatch();
@@ -2192,12 +2343,41 @@
       if (!isGameScreen()) return;
 
       const state = getActiveState();
-      if (state.variant === 'connect4' && e.key >= '1' && e.key <= '7') {
-        handleConnect4ColClick(Number(e.key) - 1);
+      const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
+      if (state.variant === 'connect4' && !roundOver) {
+        if (e.key >= '1' && e.key <= '7') {
+          handleConnect4ColClick(Number(e.key) - 1);
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const dir = e.key === 'ArrowRight' ? 1 : -1;
+          let next = c4HoverCol < 0 ? (dir > 0 ? 0 : 6) : (c4HoverCol + dir + 7) % 7;
+          for (let tries = 0; tries < 7; tries++) {
+            if (Connect4Engine.getDropRow(state.board, next) !== -1) break;
+            next = (next + dir + 7) % 7;
+          }
+          c4HoverCol = next;
+          const isOnline = currentScreen === 'online' && onlineSnapshot;
+          const isBotTurn = currentScreen === 'bot' && state.currentPlayer === getBotSymbol();
+          const canAct =
+            !isBotTurn &&
+            (!isOnline ||
+              (onlineSnapshot.phase === 'connected' &&
+                state.currentPlayer === onlineSnapshot.mySymbol));
+          updateConnect4Hover(state, canAct);
+          return;
+        }
+        if ((e.key === 'ArrowDown' || e.key === 'Enter' || e.code === 'Space') && c4HoverCol >= 0) {
+          e.preventDefault();
+          handleConnect4ColClick(c4HoverCol);
+          return;
+        }
       } else if (state.variant !== 'ultimate' && state.variant !== 'connect4' && e.key >= '1' && e.key <= '9') {
         handleClassicCellClick(Number(e.key) - 1);
-      } else if (e.code === 'Space' && (state.winner || state.isDraw || state.matchWinner)) {
+      } else if (e.code === 'Space' && roundOver) {
         e.preventDefault();
+        cancelPendingC4Audio();
         if (currentScreen === 'online' && onlineSession) {
           onlineSession.sendNextRound();
         } else {
@@ -2215,12 +2395,20 @@
         (e.ctrlKey || e.metaKey)
       ) {
         e.preventDefault();
+        cancelPendingC4Audio();
         performUndo();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (isConnect4Active()) {
+        updateConnect4WinLine(getActiveState());
       }
     });
 
     window.addEventListener('beforeunload', () => {
       cancelPendingBotMove();
+      cancelPendingC4Audio();
       cleanupOnlineSession();
     });
   }
