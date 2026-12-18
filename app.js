@@ -74,6 +74,8 @@
     botDiffHint: document.getElementById('botDiffHint'),
     botSymbolXBtn: document.getElementById('botSymbolXBtn'),
     botSymbolOBtn: document.getElementById('botSymbolOBtn'),
+    botSymbolRandomBtn: document.getElementById('botSymbolRandomBtn'),
+    botSymbolHint: document.getElementById('botSymbolHint'),
     botMatchModeSelect: document.getElementById('botMatchModeSelect'),
     botTurnTimerSelect: document.getElementById('botTurnTimerSelect'),
     startBotGameBtn: document.getElementById('startBotGameBtn'),
@@ -84,6 +86,7 @@
     onlineVariantSelect: document.getElementById('onlineVariantSelect'),
     onlineMatchModeSelect: document.getElementById('onlineMatchModeSelect'),
     onlineTurnTimerSelect: document.getElementById('onlineTurnTimerSelect'),
+    onlineStarterModeSelect: document.getElementById('onlineStarterModeSelect'),
     onlineAlternateStarterToggle: document.getElementById('onlineAlternateStarterToggle'),
     createRoomBtn: document.getElementById('createRoomBtn'),
     joinRoomForm: document.getElementById('joinRoomForm'),
@@ -129,6 +132,8 @@
     localVariantSelect: document.getElementById('localVariantSelect'),
     matchModeSelect: document.getElementById('matchModeSelect'),
     turnTimerSelect: document.getElementById('turnTimerSelect'),
+    starterModeField: document.getElementById('starterModeField'),
+    starterModeSelect: document.getElementById('starterModeSelect'),
     alternateStarterToggle: document.getElementById('alternateStarterToggle'),
 
     classicBoardWrapper: document.getElementById('classicBoardWrapper'),
@@ -169,6 +174,7 @@
 
   let microBoardRefs = [];
   let prefs = loadPrefs();
+  let activeBotHumanSymbol = prefs.botHumanSymbol === 'O' ? 'O' : 'X';
   let currentScreen = 'menu'; // 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
   let localState = createLocalState(prefs.variant);
   let onlineSession = null;
@@ -191,6 +197,7 @@
       botPlayerName: 'Du',
       botDifficulty: 'medium',
       botHumanSymbol: 'X',
+      starterMode: 'X',
       variant: 'classic',
       mode: 'free',
       turnTimeLimitSec: 120,
@@ -203,12 +210,21 @@
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       const timerVal = Number(parsed.turnTimeLimitSec);
+      const botSym =
+        parsed.botHumanSymbol === 'O' || parsed.botHumanSymbol === 'random'
+          ? parsed.botHumanSymbol
+          : 'X';
+      const starterMode =
+        parsed.starterMode === 'O' || parsed.starterMode === 'random'
+          ? parsed.starterMode
+          : 'X';
       return {
         ...defaults,
         ...parsed,
         variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic',
         botDifficulty: BOT_DIFF_META[parsed.botDifficulty] ? parsed.botDifficulty : 'medium',
-        botHumanSymbol: parsed.botHumanSymbol === 'O' ? 'O' : 'X',
+        botHumanSymbol: botSym,
+        starterMode,
         turnTimeLimitSec: Number.isFinite(timerVal) && timerVal >= 0 ? Math.round(timerVal) : 120
       };
     } catch {
@@ -228,10 +244,19 @@
     return variant === 'ultimate' ? UltimateEngine : ClassicEngine;
   }
 
-  function createLocalState(variant) {
+  function resolveBotHumanSymbol() {
+    if (prefs.botHumanSymbol === 'random') {
+      return Math.random() < 0.5 ? 'X' : 'O';
+    }
+    return prefs.botHumanSymbol === 'O' ? 'O' : 'X';
+  }
+
+  function createLocalState(variant, targetScreen = currentScreen) {
     const engine = getEngineForVariant(variant);
+    const starterMode = targetScreen === 'bot' ? 'X' : prefs.starterMode;
     return engine.createGameState({
       mode: prefs.mode,
+      starterMode,
       alternateStarter: prefs.alternateStarter,
       turnTimeLimitSec: prefs.turnTimeLimitSec
     });
@@ -315,7 +340,7 @@
   }
 
   function getBotSymbol() {
-    return prefs.botHumanSymbol === 'O' ? 'X' : 'O';
+    return activeBotHumanSymbol === 'O' ? 'X' : 'O';
   }
 
   function getBotLabel() {
@@ -420,8 +445,11 @@
         cleanupOnlineSession();
       }
     }
-    if (nextScreen === 'local' || nextScreen === 'bot') {
-      localState = createLocalState(prefs.variant);
+    if (nextScreen === 'bot') {
+      activeBotHumanSymbol = resolveBotHumanSymbol();
+      localState = createLocalState(prefs.variant, 'bot');
+    } else if (nextScreen === 'local') {
+      localState = createLocalState(prefs.variant, 'local');
     }
     currentScreen = nextScreen;
     if (nextScreen !== 'local' && nextScreen !== 'bot') {
@@ -477,11 +505,18 @@
     }
     els.botDiffHint.textContent = (BOT_DIFF_META[diff] || BOT_DIFF_META.medium).hint;
 
-    const isX = prefs.botHumanSymbol !== 'O';
-    els.botSymbolXBtn.classList.toggle('active', isX);
-    els.botSymbolXBtn.setAttribute('aria-selected', String(isX));
-    els.botSymbolOBtn.classList.toggle('active', !isX);
-    els.botSymbolOBtn.setAttribute('aria-selected', String(!isX));
+    const sym = prefs.botHumanSymbol;
+    const symButtons = [
+      [els.botSymbolXBtn, 'X'],
+      [els.botSymbolOBtn, 'O'],
+      [els.botSymbolRandomBtn, 'random']
+    ];
+    for (const [btn, key] of symButtons) {
+      const active = sym === key;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    els.botSymbolHint.classList.toggle('hidden', sym !== 'random');
 
     els.botMatchModeSelect.value = prefs.mode;
     els.botTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
@@ -503,6 +538,7 @@
     const isBot = currentScreen === 'bot';
     els.playerXNameField.classList.toggle('hidden', isBot);
     els.playerONameField.classList.toggle('hidden', isBot);
+    els.starterModeField.classList.toggle('hidden', isBot);
     els.botDifficultyField.classList.toggle('hidden', !isBot);
 
     const ultimateMode = isUltimateActive();
@@ -1356,6 +1392,7 @@
     prefs.onlineName = myName;
     prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
     prefs.turnTimeLimitSec = Number(els.onlineTurnTimerSelect.value);
+    prefs.starterMode = els.onlineStarterModeSelect.value;
     savePrefs();
 
     onlineSession = Online.createOnlineSession({
@@ -1363,6 +1400,7 @@
       variant: prefs.variant,
       playerName: myName,
       mode: els.onlineMatchModeSelect.value,
+      starterMode: prefs.starterMode,
       turnTimeLimitSec: prefs.turnTimeLimitSec,
       alternateStarter: els.onlineAlternateStarterToggle.checked,
       onUpdate: handleOnlineUpdate
@@ -1522,10 +1560,12 @@
     els.botTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
     els.matchModeSelect.value = prefs.mode;
     els.turnTimerSelect.value = String(prefs.turnTimeLimitSec);
+    els.starterModeSelect.value = prefs.starterMode;
     els.alternateStarterToggle.checked = prefs.alternateStarter;
     els.onlineNameInput.value = prefs.onlineName;
     els.onlineMatchModeSelect.value = prefs.mode;
     els.onlineTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
+    els.onlineStarterModeSelect.value = prefs.starterMode;
     els.onlineAlternateStarterToggle.checked = prefs.alternateStarter;
     els.onlineVariantSelect.value = prefs.variant;
     els.localVariantSelect.value = prefs.variant;
@@ -1556,6 +1596,12 @@
 
     els.botSymbolOBtn.addEventListener('click', () => {
       prefs.botHumanSymbol = 'O';
+      savePrefs();
+      renderBotSetup();
+    });
+
+    els.botSymbolRandomBtn.addEventListener('click', () => {
+      prefs.botHumanSymbol = 'random';
       savePrefs();
       renderBotSetup();
     });
@@ -1713,6 +1759,9 @@
       }
       cancelPendingBotMove();
       resetTurnTimerKey();
+      if (currentScreen === 'bot' && localState.matchWinner) {
+        activeBotHumanSymbol = resolveBotHumanSymbol();
+      }
       localState = getEngineForVariant(localState.variant).startNextRound(localState);
       render();
     });
@@ -1725,6 +1774,9 @@
       }
       cancelPendingBotMove();
       resetTurnTimerKey();
+      if (currentScreen === 'bot') {
+        activeBotHumanSymbol = resolveBotHumanSymbol();
+      }
       localState = getEngineForVariant(localState.variant).resetMatch(localState);
       render();
     });
@@ -1779,6 +1831,24 @@
       render();
     });
 
+    els.starterModeSelect.addEventListener('change', (e) => {
+      prefs.starterMode =
+        e.target.value === 'O' || e.target.value === 'random' ? e.target.value : 'X';
+      els.onlineStarterModeSelect.value = prefs.starterMode;
+      savePrefs();
+      cancelPendingBotMove();
+      resetTurnTimerKey();
+      localState = createLocalState(localState.variant, currentScreen);
+      render();
+    });
+
+    els.onlineStarterModeSelect.addEventListener('change', (e) => {
+      prefs.starterMode =
+        e.target.value === 'O' || e.target.value === 'random' ? e.target.value : 'X';
+      els.starterModeSelect.value = prefs.starterMode;
+      savePrefs();
+    });
+
     els.alternateStarterToggle.addEventListener('change', (e) => {
       prefs.alternateStarter = e.target.checked;
       savePrefs();
@@ -1807,6 +1877,9 @@
         } else {
           cancelPendingBotMove();
           resetTurnTimerKey();
+          if (currentScreen === 'bot' && localState.matchWinner) {
+            activeBotHumanSymbol = resolveBotHumanSymbol();
+          }
           localState = getEngineForVariant(localState.variant).startNextRound(localState);
           render();
         }

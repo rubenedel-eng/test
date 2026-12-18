@@ -67,6 +67,7 @@
     const initialEngine = variant === 'ultimate' && UltimateEngine ? UltimateEngine : Engine;
     let state = initialEngine.createGameState({
       mode: options.mode || 'free',
+      starterMode: options.starterMode,
       alternateStarter: options.alternateStarter !== undefined ? options.alternateStarter : true,
       turnTimeLimitSec: options.turnTimeLimitSec
     });
@@ -289,7 +290,7 @@
 
       if (msg.type === 'next_round') {
         if (msg.fromRound === state.round && (state.winner || state.isDraw || state.matchWinner)) {
-          state = getEngineForState(state).startNextRound(state);
+          state = getEngineForState(state).startNextRound(state, msg.startingPlayer);
           notify();
         }
         return;
@@ -298,7 +299,7 @@
       if (msg.type === 'reset_match') {
         if (msg.resetId && seenResetIds.has(msg.resetId)) return;
         if (msg.resetId) seenResetIds.add(msg.resetId);
-        state = getEngineForState(state).resetMatch(state);
+        state = getEngineForState(state).resetMatch(state, msg.startingPlayer);
         notify();
         return;
       }
@@ -454,7 +455,7 @@
       if (!(state.winner || state.isDraw || state.matchWinner)) return false;
       const fromRound = state.round;
       state = getEngineForState(state).startNextRound(state);
-      publishJson({ type: 'next_round', fromRound });
+      publishJson({ type: 'next_round', fromRound, startingPlayer: state.startingPlayer });
       notify();
       return true;
     }
@@ -464,7 +465,7 @@
       const resetId = `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       seenResetIds.add(resetId);
       state = getEngineForState(state).resetMatch(state);
-      publishJson({ type: 'reset_match', resetId });
+      publishJson({ type: 'reset_match', resetId, startingPlayer: state.startingPlayer });
       notify();
       return true;
     }

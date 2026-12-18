@@ -383,17 +383,26 @@ body {
 
 .symbol-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
 .symbol-tab {
-  display: inline-flex;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 0.85rem;
+  gap: 4px;
+  font-size: 0.8rem;
   font-weight: 650;
+  text-align: center;
+  padding: 9px 6px;
+}
+
+.badge-random {
+  background: var(--win-bg);
+  color: var(--win-color);
 }
 
 .mode-body {

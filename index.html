@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tic-Tac-Toe — Klassisch &amp; Ultimate</title>
   <meta name="description" content="Spiele Tic-Tac-Toe klassisch (3x3) oder als Ultimate Tic-Tac-Toe (9x9) lokal zu zweit oder im Online-Multiplayer." />
-  <link rel="stylesheet" href="styles.css?v=20261218f" />
+  <link rel="stylesheet" href="styles.css?v=20261218g" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -176,7 +176,7 @@
         </div>
 
         <div class="field-group">
-          <label>Dein Symbol</label>
+          <label>Dein Symbol / Wer startet</label>
           <div class="symbol-grid" role="tablist" aria-label="Symbol wählen">
             <button id="botSymbolXBtn" class="symbol-tab active" type="button" role="tab" aria-selected="true" data-symbol="X">
               <span class="badge badge-x" aria-hidden="true">X</span>
@@ -186,7 +186,12 @@
               <span class="badge badge-o" aria-hidden="true">O</span>
               <span>Bot startet</span>
             </button>
+            <button id="botSymbolRandomBtn" class="symbol-tab" type="button" role="tab" aria-selected="false" data-symbol="random">
+              <span class="badge badge-random" aria-hidden="true">?</span>
+              <span>Zufall</span>
+            </button>
           </div>
+          <p id="botSymbolHint" class="variant-hint hidden">Bei jedem neuen Match wird zufällig ausgelost, wer startet.</p>
         </div>
 
         <div class="settings-grid">
@@ -244,13 +249,21 @@
                 <option value="bo5">Best of 5 (First to 3)</option>
               </select>
             </div>
-            <div class="field-group full-width">
-              <label for="onlineTurnTimerSelect">Zugzeit (Timer pro Zug)</label>
+            <div class="field-group">
+              <label for="onlineTurnTimerSelect">Zugzeit</label>
               <select id="onlineTurnTimerSelect">
                 <option value="120" selected>2 Minuten (Standard)</option>
                 <option value="60">1 Minute</option>
                 <option value="180">3 Minuten</option>
                 <option value="0">Kein Timer</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="onlineStarterModeSelect">Startspieler</label>
+              <select id="onlineStarterModeSelect">
+                <option value="X">Du (X) startest</option>
+                <option value="O">Gast (O) startet</option>
+                <option value="random">Zufällig (Random)</option>
               </select>
             </div>
             <div class="field-group checkbox-group">
@@ -358,13 +371,21 @@
               <option value="bo5">Best of 5 (First to 3)</option>
             </select>
           </div>
-          <div class="field-group full-width">
-            <label for="turnTimerSelect">Zugzeit (Timer pro Zug)</label>
+          <div class="field-group">
+            <label for="turnTimerSelect">Zugzeit</label>
             <select id="turnTimerSelect">
               <option value="120" selected>2 Minuten (Standard)</option>
               <option value="60">1 Minute</option>
               <option value="180">3 Minuten</option>
               <option value="0">Kein Timer</option>
+            </select>
+          </div>
+          <div id="starterModeField" class="field-group">
+            <label for="starterModeSelect">Startspieler</label>
+            <select id="starterModeSelect">
+              <option value="X">Spieler X startet</option>
+              <option value="O">Spieler O startet</option>
+              <option value="random">Zufällig (Random)</option>
             </select>
           </div>
           <div class="field-group checkbox-group">
@@ -495,13 +516,13 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218f"></script>
-  <script src="ultimate.js?v=20261218f"></script>
-  <script src="bot.js?v=20261218f"></script>
-  <script src="jsqr.min.js?v=20261218f"></script>
-  <script src="qr.js?v=20261218f"></script>
-  <script src="mqtt-ws.js?v=20261218f"></script>
-  <script src="online.js?v=20261218f"></script>
-  <script src="app.js?v=20261218f"></script>
+  <script src="game.js?v=20261218g"></script>
+  <script src="ultimate.js?v=20261218g"></script>
+  <script src="bot.js?v=20261218g"></script>
+  <script src="jsqr.min.js?v=20261218g"></script>
+  <script src="qr.js?v=20261218g"></script>
+  <script src="mqtt-ws.js?v=20261218g"></script>
+  <script src="online.js?v=20261218g"></script>
+  <script src="app.js?v=20261218g"></script>
 </body>
 </html>

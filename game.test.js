@@ -130,3 +130,24 @@ test('forfeitByTimeout awards win to opponent, blocks moves, and defaults to 120
   assert.equal(state.timeoutLoser, null);
 });
 
+test('starterMode random chooses X or O, preserves mode on resetMatch, and supports explicit override', () => {
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    const s = Engine.createGameState({ starterMode: 'random', alternateStarter: false });
+    assert.equal(s.starterMode, 'random');
+    assert.ok(s.startingPlayer === 'X' || s.startingPlayer === 'O');
+    assert.equal(s.currentPlayer, s.startingPlayer);
+    seen.add(s.startingPlayer);
+  }
+  assert.equal(seen.size, 2, 'Expected both X and O over 40 random draws');
+
+  const s0 = Engine.createGameState({ starterMode: 'random', alternateStarter: false });
+  const forcedNext = Engine.startNextRound(s0, 'O');
+  assert.equal(forcedNext.startingPlayer, 'O');
+  assert.equal(forcedNext.currentPlayer, 'O');
+  assert.equal(forcedNext.starterMode, 'random');
+
+  const forcedReset = Engine.resetMatch(s0, 'X');
+  assert.equal(forcedReset.startingPlayer, 'X');
+  assert.equal(forcedReset.starterMode, 'random');
+});

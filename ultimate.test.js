@@ -228,3 +228,23 @@ test('Ultimate forfeitByTimeout ends round for active player and locks board', (
   assert.equal(Ultimate.makeMove(res.state, 2, 0).ok, false);
 });
 
+test('Ultimate starterMode random chooses X or O and supports explicit override', () => {
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    const s = Ultimate.createGameState({ starterMode: 'random', alternateStarter: false });
+    assert.equal(s.starterMode, 'random');
+    assert.ok(s.startingPlayer === 'X' || s.startingPlayer === 'O');
+    assert.equal(s.currentPlayer, s.startingPlayer);
+    seen.add(s.startingPlayer);
+  }
+  assert.equal(seen.size, 2, 'Expected both X and O over 40 random draws');
+
+  const s0 = Ultimate.createGameState({ starterMode: 'random', alternateStarter: false });
+  const forcedNext = Ultimate.startNextRound(s0, 'O');
+  assert.equal(forcedNext.startingPlayer, 'O');
+  assert.equal(forcedNext.currentPlayer, 'O');
+
+  const forcedReset = Ultimate.resetMatch(s0, 'X');
+  assert.equal(forcedReset.startingPlayer, 'X');
+  assert.equal(forcedReset.starterMode, 'random');
+});

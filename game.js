@@ -31,15 +31,39 @@
     return Math.round(num);
   }
 
+  function normalizeStarterMode(val, fallback = 'X') {
+    if (val === 'random' || val === 'O' || val === 'X') return val;
+    return fallback;
+  }
+
+  function resolveStartingPlayer(starterMode) {
+    if (starterMode === 'random') {
+      return Math.random() < 0.5 ? 'X' : 'O';
+    }
+    return starterMode === 'O' ? 'O' : 'X';
+  }
+
   function createGameState(options = {}) {
     const mode = MATCH_TARGETS[options.mode] !== undefined ? options.mode : 'free';
     const alternateStarter = options.alternateStarter !== undefined ? Boolean(options.alternateStarter) : true;
-    const startingPlayer = options.startingPlayer === 'O' ? 'O' : 'X';
+    const starterMode = normalizeStarterMode(
+      options.starterMode,
+      options.startingPlayer === 'random'
+        ? 'random'
+        : options.startingPlayer === 'O'
+        ? 'O'
+        : 'X'
+    );
+    const startingPlayer =
+      options.startingPlayer === 'X' || options.startingPlayer === 'O'
+        ? options.startingPlayer
+        : resolveStartingPlayer(starterMode);
     const turnTimeLimitSec = normalizeTurnTimeSec(options.turnTimeLimitSec);
 
     return {
       board: Array(9).fill(null),
       history: [],
+      starterMode,
       startingPlayer,
       currentPlayer: startingPlayer,
       winner: null,
@@ -184,17 +208,22 @@
     };
   }
 
-  function startNextRound(state) {
+  function startNextRound(state, explicitStarter) {
     if (state.matchWinner) {
-      return resetMatch(state);
+      return resetMatch(state, explicitStarter);
     }
 
     const nextRound = state.round + 1;
-    const nextStarter = state.alternateStarter
-      ? state.startingPlayer === 'X'
-        ? 'O'
-        : 'X'
-      : state.startingPlayer;
+    let nextStarter;
+    if (explicitStarter === 'X' || explicitStarter === 'O') {
+      nextStarter = explicitStarter;
+    } else if (state.alternateStarter) {
+      nextStarter = state.startingPlayer === 'X' ? 'O' : 'X';
+    } else if (state.starterMode === 'random') {
+      nextStarter = resolveStartingPlayer('random');
+    } else {
+      nextStarter = state.startingPlayer;
+    }
 
     return {
       ...state,
@@ -211,13 +240,18 @@
     };
   }
 
-  function resetMatch(state) {
-    return createGameState({
+  function resetMatch(state, explicitStarter) {
+    const starterMode = normalizeStarterMode(state.starterMode, 'X');
+    const opts = {
       mode: state.mode,
       alternateStarter: state.alternateStarter,
-      startingPlayer: 'X',
+      starterMode,
       turnTimeLimitSec: state.turnTimeLimitSec
-    });
+    };
+    if (explicitStarter === 'X' || explicitStarter === 'O') {
+      opts.startingPlayer = explicitStarter;
+    }
+    return createGameState(opts);
   }
 
   return {

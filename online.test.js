@@ -176,3 +176,78 @@ test('online Ultimate Tic-Tac-Toe synchronizes variant, forced target board, and
   host.leave();
 });
 
+test('online random starter stays synchronized across welcome, next_round, and reset_match', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of set) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  let hostSnap = null;
+  let guestSnap = null;
+  const host = Online.createOnlineSession({
+    role: 'host',
+    roomCode: 'RND123',
+    starterMode: 'random',
+    alternateStarter: false,
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      hostSnap = s;
+    }
+  });
+  host.start();
+
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode: 'RND123',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      guestSnap = s;
+    }
+  });
+  guest.start();
+
+  assert.equal(hostSnap.phase, 'connected');
+  assert.equal(guestSnap.phase, 'connected');
+  assert.equal(guestSnap.state.starterMode, 'random');
+  assert.equal(guestSnap.state.startingPlayer, hostSnap.state.startingPlayer);
+  assert.equal(guestSnap.state.currentPlayer, hostSnap.state.currentPlayer);
+
+  for (let i = 0; i < 12; i++) {
+    host.sendResetMatch();
+    assert.equal(guestSnap.state.startingPlayer, hostSnap.state.startingPlayer);
+    assert.equal(guestSnap.state.currentPlayer, hostSnap.state.currentPlayer);
+  }
+
+  guest.leave();
+  host.leave();
+});
