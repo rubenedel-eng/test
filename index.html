@@ -10,7 +10,7 @@
   <meta id="themeColorMeta" name="theme-color" content="#161514" />
   <title>Spiele-Hub — Tic-Tac-Toe, Vier Gewinnt &amp; Mühle</title>
   <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9), Vier Gewinnt (7×6) oder Mühle gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261218n" />
+  <link rel="stylesheet" href="styles.css?v=20261218o" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -361,6 +361,19 @@
             <h3>Raum erstellen</h3>
             <span id="onlineHostRolePill" class="role-pill role-x">Du spielst X</span>
           </div>
+          <div class="field-group">
+            <label>Wertung</label>
+            <div class="variant-segmented" role="tablist" aria-label="Online Wertung">
+              <button id="onlineRankedBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-ranked="true">
+                <span class="variant-tab-title">Mit Rang</span>
+                <span class="variant-tab-sub">Elo zählt</span>
+              </button>
+              <button id="onlineUnrankedBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-ranked="false">
+                <span class="variant-tab-title">Ohne Rang</span>
+                <span class="variant-tab-sub">Kein Elo</span>
+              </button>
+            </div>
+          </div>
           <div class="settings-grid">
             <div id="onlineVariantField" class="field-group">
               <label for="onlineVariantSelect">Variante</label>
@@ -434,6 +447,7 @@
         <div class="waiting-top">
           <span class="pulse-dot" aria-hidden="true"></span>
           <span id="onlineLobbyStatus" class="waiting-status">Warte auf Mitspieler...</span>
+          <span id="waitingRankedBadge" class="role-pill role-neutral hidden">Mit Rang</span>
         </div>
 
         <div id="roomCodeSection" class="room-code-box hidden">
@@ -754,16 +768,16 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218n"></script>
-  <script src="ultimate.js?v=20261218n"></script>
-  <script src="connect4.js?v=20261218n"></script>
-  <script src="muehle.js?v=20261218n"></script>
-  <script src="elo.js?v=20261218n"></script>
-  <script src="bot.js?v=20261218n"></script>
-  <script src="jsqr.min.js?v=20261218n"></script>
-  <script src="qr.js?v=20261218n"></script>
-  <script src="mqtt-ws.js?v=20261218n"></script>
-  <script src="online.js?v=20261218n"></script>
-  <script src="app.js?v=20261218n"></script>
+  <script src="game.js?v=20261218o"></script>
+  <script src="ultimate.js?v=20261218o"></script>
+  <script src="connect4.js?v=20261218o"></script>
+  <script src="muehle.js?v=20261218o"></script>
+  <script src="elo.js?v=20261218o"></script>
+  <script src="bot.js?v=20261218o"></script>
+  <script src="jsqr.min.js?v=20261218o"></script>
+  <script src="qr.js?v=20261218o"></script>
+  <script src="mqtt-ws.js?v=20261218o"></script>
+  <script src="online.js?v=20261218o"></script>
+  <script src="app.js?v=20261218o"></script>
 </body>
 </html>

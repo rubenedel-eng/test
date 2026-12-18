@@ -111,6 +111,8 @@
     onlineLobbyView: document.getElementById('onlineLobbyView'),
     onlineNameInput: document.getElementById('onlineNameInput'),
     lobbySetupPanels: document.getElementById('lobbySetupPanels'),
+    onlineRankedBtn: document.getElementById('onlineRankedBtn'),
+    onlineUnrankedBtn: document.getElementById('onlineUnrankedBtn'),
     onlineVariantField: document.getElementById('onlineVariantField'),
     onlineVariantSelect: document.getElementById('onlineVariantSelect'),
     onlineHostRolePill: document.getElementById('onlineHostRolePill'),
@@ -127,6 +129,7 @@
     lobbyErrorText: document.getElementById('lobbyErrorText'),
     onlineWaitingBox: document.getElementById('onlineWaitingBox'),
     onlineLobbyStatus: document.getElementById('onlineLobbyStatus'),
+    waitingRankedBadge: document.getElementById('waitingRankedBadge'),
     roomCodeSection: document.getElementById('roomCodeSection'),
     roomQrContainer: document.getElementById('roomQrContainer'),
     roomCodeDisplay: document.getElementById('roomCodeDisplay'),
@@ -350,6 +353,7 @@
       game: 'tictactoe',
       variant: 'classic',
       mode: 'free',
+      onlineRanked: true,
       turnTimeLimitSec: 120,
       alternateStarter: true,
       soundEnabled: true,
@@ -381,6 +385,7 @@
         botDifficulty: BOT_DIFF_META[parsed.botDifficulty] ? parsed.botDifficulty : 'medium',
         botHumanSymbol: botSym,
         starterMode,
+        onlineRanked: parsed.onlineRanked !== false,
         turnTimeLimitSec: Number.isFinite(timerVal) && timerVal >= 0 ? Math.round(timerVal) : 120
       };
     } catch {
@@ -1137,6 +1142,14 @@
   function renderLobby() {
     if (currentScreen !== 'lobby') return;
 
+    const isRankedPref = prefs.onlineRanked !== false;
+    if (els.onlineRankedBtn && els.onlineUnrankedBtn) {
+      els.onlineRankedBtn.classList.toggle('active', isRankedPref);
+      els.onlineRankedBtn.setAttribute('aria-selected', String(isRankedPref));
+      els.onlineUnrankedBtn.classList.toggle('active', !isRankedPref);
+      els.onlineUnrankedBtn.setAttribute('aria-selected', String(!isRankedPref));
+    }
+
     if (!onlineSession || !onlineSnapshot || onlineSnapshot.phase === 'error') {
       els.lobbySetupPanels.classList.remove('hidden');
       els.onlineWaitingBox.classList.add('hidden');
@@ -1152,6 +1165,16 @@
     els.lobbySetupPanels.classList.add('hidden');
     els.onlineWaitingBox.classList.remove('hidden');
     els.onlineLobbyStatus.textContent = onlineSnapshot.statusMessage;
+
+    if (els.waitingRankedBadge) {
+      if (onlineSnapshot.role === 'host') {
+        const roomRanked = onlineSnapshot.ranked !== false;
+        els.waitingRankedBadge.textContent = roomRanked ? 'Mit Rang' : 'Ohne Rang';
+        els.waitingRankedBadge.className = `role-pill ${roomRanked ? 'role-o' : 'role-neutral'}`;
+      } else {
+        els.waitingRankedBadge.classList.add('hidden');
+      }
+    }
 
     if (onlineSnapshot.role === 'host') {
       els.roomCodeSection.classList.remove('hidden');
@@ -1947,11 +1970,13 @@
     els.scoreO.textContent = state.scores.O;
     els.scoreDraw.textContent = state.scores.draws;
 
+    const isOnlineRanked = Boolean(isOnline && onlineSnapshot.ranked !== false);
+
     if (els.eloRowX && els.eloRowO && Elo) {
       els.eloRowX.classList.toggle('hidden', !isOnline);
       els.eloRowO.classList.toggle('hidden', !isOnline);
       if (isOnline) {
-        const res = lastRoundEloResult;
+        const res = isOnlineRanked ? lastRoundEloResult : null;
         const matchKey = getCompletedEloRoundKey(onlineSnapshot);
         const showDelta = Boolean(res && matchKey && res.roundKey === matchKey);
         const displayX = showDelta
@@ -2025,7 +2050,8 @@
 
     const target = engine.MATCH_TARGETS[state.mode];
     const modeLabel = target ? ` · Ziel: ${target} Siege` : '';
-    els.roundMeta.textContent = `Runde ${state.round}${modeLabel}`;
+    const rankedMetaLabel = isOnline ? (isOnlineRanked ? ' · Mit Rang' : ' · Ohne Rang') : '';
+    els.roundMeta.textContent = `Runde ${state.round}${modeLabel}${rankedMetaLabel}`;
 
     if (isUltimate && !roundOver && !onlineDisconnected) {
       els.ultimateTargetPill.classList.remove('hidden', 'free', 'forced-x', 'forced-o');
@@ -2048,8 +2074,10 @@
         : '';
 
     const activeEloSuffix =
-      isOnline && Elo && lastRoundEloResult && lastRoundEloResult.roundKey === getCompletedEloRoundKey(onlineSnapshot)
+      isOnlineRanked && Elo && lastRoundEloResult && lastRoundEloResult.roundKey === getCompletedEloRoundKey(onlineSnapshot)
         ? ` · Elo: ${lastRoundEloResult.myBefore} → ${lastRoundEloResult.myAfter} (${Elo.formatDelta(lastRoundEloResult.myDelta)})`
+        : isOnline && !isOnlineRanked
+        ? ' · Ohne Rang'
         : '';
 
     if (state.matchWinner) {
@@ -2451,6 +2479,10 @@
 
   function maybeApplyOnlineElo(snap) {
     if (!Elo || !snap || !snap.state) return;
+    if (snap.ranked === false) {
+      lastRoundEloResult = null;
+      return;
+    }
     const roundKey = getCompletedEloRoundKey(snap);
     if (!roundKey) {
       lastRoundEloResult = null;
@@ -2866,6 +2898,7 @@
     onlineSession = Online.createOnlineSession({
       role: 'host',
       variant: getEffectiveVariant(),
+      ranked: prefs.onlineRanked !== false,
       playerName: myName,
       playerElo: eloProfile.rating,
       playerGames: eloProfile.games,
@@ -3294,6 +3327,22 @@
         setScreen('menu');
       }
     });
+
+    if (els.onlineRankedBtn) {
+      els.onlineRankedBtn.addEventListener('click', () => {
+        prefs.onlineRanked = true;
+        savePrefs();
+        renderLobby();
+      });
+    }
+
+    if (els.onlineUnrankedBtn) {
+      els.onlineUnrankedBtn.addEventListener('click', () => {
+        prefs.onlineRanked = false;
+        savePrefs();
+        renderLobby();
+      });
+    }
 
     els.createRoomBtn.addEventListener('click', startOnlineHost);
 

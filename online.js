@@ -88,6 +88,7 @@
     let guestElo = role === 'guest' ? myElo : 1200;
     let hostGames = role === 'host' ? myGames : 0;
     let guestGames = role === 'guest' ? myGames : 0;
+    let ranked = role === 'host' ? options.ranked !== false : true;
     let guestId = null;
 
     const initialEngine = getEngineForVariant(variant);
@@ -126,6 +127,7 @@
         guestElo,
         hostGames,
         guestGames,
+        ranked,
         opponentConnected,
         state
       };
@@ -228,6 +230,7 @@
             guestElo,
             hostGames,
             guestGames,
+            ranked,
             state
           });
           startHeartbeat();
@@ -250,6 +253,7 @@
         if (Number.isFinite(Number(msg.hostGames))) hostGames = Math.max(0, Math.floor(Number(msg.hostGames)));
         guestElo = myElo;
         guestGames = myGames;
+        if (typeof msg.ranked === 'boolean') ranked = msg.ranked;
         state = msg.state;
         opponentConnected = true;
         phase = 'connected';
@@ -369,6 +373,7 @@
           guestElo,
           hostGames,
           guestGames,
+          ranked,
           state
         });
         return;
@@ -382,6 +387,7 @@
         if (Number.isFinite(Number(msg.guestElo))) guestElo = Math.round(Number(msg.guestElo));
         if (Number.isFinite(Number(msg.hostGames))) hostGames = Math.max(0, Math.floor(Number(msg.hostGames)));
         if (Number.isFinite(Number(msg.guestGames))) guestGames = Math.max(0, Math.floor(Number(msg.guestGames)));
+        if (typeof msg.ranked === 'boolean') ranked = msg.ranked;
         notify();
         return;
       }
@@ -420,7 +426,17 @@
             statusMessage = 'Warte auf Mitspieler...';
             notify();
           } else if (phase === 'connected') {
-            publishJson({ type: 'sync', hostName, guestName, state });
+            publishJson({
+              type: 'sync',
+              hostName,
+              guestName,
+              hostElo,
+              guestElo,
+              hostGames,
+              guestGames,
+              ranked,
+              state
+            });
           }
         } else {
           if (phase === 'connecting' || phase === 'waiting') {

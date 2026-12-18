@@ -498,5 +498,97 @@ test('online session exchanges Elo ratings and synchronizes live profile updates
   host.leave();
 });
 
+test('online unranked flag (ranked: false) syncs via welcome and sync and defaults to true', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of set) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
 
+  let hostSnap = null;
+  let guestSnap = null;
+  const host = Online.createOnlineSession({
+    role: 'host',
+    roomCode: 'UNRK12',
+    ranked: false,
+    playerName: 'Clara',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      hostSnap = s;
+    }
+  });
+  host.start();
+  assert.equal(hostSnap.ranked, false);
 
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode: 'UNRK12',
+    playerName: 'Ben',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      guestSnap = s;
+    }
+  });
+  guest.start();
+  assert.equal(guestSnap.ranked, false);
+
+  guest.leave();
+  host.leave();
+
+  // Default should be ranked: true
+  let rHostSnap = null;
+  let rGuestSnap = null;
+  const rHost = Online.createOnlineSession({
+    role: 'host',
+    roomCode: 'RNKD34',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      rHostSnap = s;
+    }
+  });
+  rHost.start();
+  const rGuest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode: 'RNKD34',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      rGuestSnap = s;
+    }
+  });
+  rGuest.start();
+
+  assert.equal(rHostSnap.ranked, true);
+  assert.equal(rGuestSnap.ranked, true);
+
+  rGuest.leave();
+  rHost.leave();
+});

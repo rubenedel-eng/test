@@ -493,6 +493,12 @@ body {
   color: var(--o-color);
 }
 
+.role-neutral {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
 .join-form {
   display: flex;
   gap: 8px;
@@ -532,6 +538,7 @@ body {
 
 .waiting-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
