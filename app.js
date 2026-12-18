@@ -790,13 +790,29 @@
 
   let scanCanvas = null;
   let scanCtx = null;
+  let barcodeDetectorInstance = null;
+  let qrScanInFlight = false;
+  let qrScanTick = 0;
 
-  function decodeQrFromSource(source, srcWidth, srcHeight) {
-    if (!srcWidth || !srcHeight) return null;
-    const maxDim = 640;
-    const scale = Math.min(1, maxDim / Math.max(srcWidth, srcHeight));
-    const w = Math.max(1, Math.round(srcWidth * scale));
-    const h = Math.max(1, Math.round(srcHeight * scale));
+  function getBarcodeDetector() {
+    if (barcodeDetectorInstance !== null) return barcodeDetectorInstance || null;
+    try {
+      if (typeof window.BarcodeDetector === 'function') {
+        barcodeDetectorInstance = new window.BarcodeDetector({ formats: ['qr_code'] });
+        return barcodeDetectorInstance;
+      }
+    } catch {
+      // Ignore unsupported BarcodeDetector
+    }
+    barcodeDetectorInstance = false;
+    return null;
+  }
+
+  function decodeRegionWithJsQr(source, sx, sy, sw, sh, maxOutDim) {
+    if (typeof window.jsQR !== 'function' || sw < 16 || sh < 16) return null;
+    const scale = Math.min(1, maxOutDim / Math.max(sw, sh));
+    const w = Math.max(16, Math.round(sw * scale));
+    const h = Math.max(16, Math.round(sh * scale));
 
     if (!scanCanvas) {
       scanCanvas = document.createElement('canvas');
@@ -807,16 +823,68 @@
       scanCanvas.height = h;
     }
 
-    scanCtx.drawImage(source, 0, 0, w, h);
-    if (typeof window.jsQR === 'function') {
-      const imgData = scanCtx.getImageData(0, 0, w, h);
-      const result = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
-      if (result && result.data) return result.data;
+    scanCtx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
+    const imgData = scanCtx.getImageData(0, 0, w, h);
+    const result = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+    return result && result.data ? result.data : null;
+  }
+
+  async function detectQrOnElement(source, width, height, passIndex = 0) {
+    if (!width || !height) return null;
+
+    // 1. Native hardware BarcodeDetector when supported
+    const detector = getBarcodeDetector();
+    if (detector) {
+      try {
+        const codes = await detector.detect(source);
+        if (codes && codes.length > 0 && codes[0].rawValue) {
+          return codes[0].rawValue;
+        }
+      } catch {
+        // Fall back cleanly to jsQR
+      }
     }
+
+    // 2. Center square crop matching the visible square scanner viewport
+    const minSide = Math.min(width, height);
+    const sqX = Math.floor((width - minSide) / 2);
+    const sqY = Math.floor((height - minSide) / 2);
+    const centerResult = decodeRegionWithJsQr(source, sqX, sqY, minSide, minSide, 720);
+    if (centerResult) return centerResult;
+
+    // 3. Alternate between tighter reticle zoom crop (distant/small QR) and full frame (close/wide QR)
+    if (passIndex % 2 === 0) {
+      const zoomSide = Math.floor(minSide * 0.68);
+      const zx = Math.floor((width - zoomSide) / 2);
+      const zy = Math.floor((height - zoomSide) / 2);
+      const zoomResult = decodeRegionWithJsQr(source, zx, zy, zoomSide, zoomSide, 640);
+      if (zoomResult) return zoomResult;
+    } else {
+      const fullResult = decodeRegionWithJsQr(source, 0, 0, width, height, 840);
+      if (fullResult) return fullResult;
+    }
+
     return null;
   }
 
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+  }
+
   async function openQrScanner() {
+    stopQrScannerStream();
     els.qrScannerModal.classList.remove('hidden');
     els.qrScannerStatus.textContent = 'Kamera wird gestartet...';
 
@@ -827,29 +895,61 @@
     }
 
     try {
-      qrStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false
-      });
+      try {
+        qrStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+      } catch {
+        qrStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+      }
+
+      // Enable continuous autofocus where supported
+      try {
+        const track = qrStream.getVideoTracks()[0];
+        if (track && typeof track.applyConstraints === 'function') {
+          await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+        }
+      } catch {
+        // Optional autofocus constraint not supported on all cameras
+      }
+
       els.qrVideo.srcObject = qrStream;
       await els.qrVideo.play();
-      els.qrScannerStatus.textContent = 'Halte den QR-Code in das Feld...';
+      els.qrScannerStatus.textContent = 'Kamera aktiv — halte den QR-Code in das Feld...';
 
-      qrScanTimer = setInterval(() => {
-        if (!qrStream || els.qrVideo.readyState < 2) return;
+      qrScanInFlight = false;
+      qrScanTick = 0;
+
+      qrScanTimer = setInterval(async () => {
+        if (!qrStream || qrScanInFlight) return;
+        if (els.qrVideo.readyState < 2 || !els.qrVideo.videoWidth || !els.qrVideo.videoHeight) {
+          return;
+        }
+        qrScanInFlight = true;
         try {
-          const decoded = decodeQrFromSource(
+          const decoded = await detectQrOnElement(
             els.qrVideo,
             els.qrVideo.videoWidth,
-            els.qrVideo.videoHeight
+            els.qrVideo.videoHeight,
+            qrScanTick++
           );
           if (decoded) {
             handleScannedQrText(decoded);
           }
         } catch {
           // Ignore single-frame detection errors
+        } finally {
+          qrScanInFlight = false;
         }
-      }, 180);
+      }, 160);
     } catch {
       els.qrScannerStatus.textContent =
         'Kamerazugriff verweigert oder keine Kamera gefunden. Wähle ein QR-Code-Bild aus.';
@@ -858,14 +958,25 @@
 
   async function handleQrImageFile(file) {
     if (!file) return;
+    els.qrScannerStatus.textContent = 'Bild wird analysiert...';
     try {
-      const bitmap = await createImageBitmap(file);
-      const decoded = decodeQrFromSource(bitmap, bitmap.width, bitmap.height);
-      if (bitmap.close) bitmap.close();
+      const img = await loadImageFromFile(file);
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+
+      let decoded = await detectQrOnElement(img, w, h, 1);
+      if (!decoded) {
+        decoded = decodeRegionWithJsQr(img, 0, 0, w, h, 1400);
+      }
+      if (!decoded) {
+        decoded = decodeRegionWithJsQr(img, 0, 0, w, h, 640);
+      }
+
       if (decoded) {
         handleScannedQrText(decoded);
       } else {
-        els.qrScannerStatus.textContent = 'Im Bild wurde kein QR-Code gefunden.';
+        els.qrScannerStatus.textContent =
+          'Im Bild wurde kein QR-Code erkannt. Bitte ein schärferes Bild wählen.';
       }
     } catch {
       els.qrScannerStatus.textContent = 'Bild konnte nicht ausgewertet werden.';

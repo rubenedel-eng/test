@@ -223,12 +223,19 @@
       setFunc(mat, i, 6, dark);
     }
 
-    // Alignment patterns
+    // Alignment patterns (skip only the 3 corners occupied by finder patterns)
     const pos = ALIGNMENT_POSITIONS[version];
-    for (const r of pos) {
-      for (const c of pos) {
-        if (mat.isFunction[r][c]) continue;
-        drawAlignmentPattern(mat, r, c);
+    const lastIdx = pos.length - 1;
+    for (let ri = 0; ri < pos.length; ri++) {
+      for (let ci = 0; ci < pos.length; ci++) {
+        if (
+          (ri === 0 && ci === 0) ||
+          (ri === 0 && ci === lastIdx) ||
+          (ri === lastIdx && ci === 0)
+        ) {
+          continue;
+        }
+        drawAlignmentPattern(mat, pos[ri], pos[ci]);
       }
     }
 
@@ -249,8 +256,12 @@
 
     // Version info for >= 7
     if (version >= 7) {
-      let rem = version;
-      for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >> 11) * 0x1f25);
+      let rem = version << 12;
+      for (let i = 17; i >= 12; i--) {
+        if ((rem >> i) & 1) {
+          rem ^= 0x1f25 << (i - 12);
+        }
+      }
       const bits = (version << 12) | rem;
       for (let i = 0; i < 18; i++) {
         const dark = ((bits >> i) & 1) === 1;
@@ -421,7 +432,7 @@
       mask: bestMask,
       modules: bestModules,
       toSvg(options = {}) {
-        const margin = options.margin !== undefined ? options.margin : 2;
+        const margin = options.margin !== undefined ? options.margin : 4;
         const darkColor = options.darkColor || '#111111';
         const lightColor = options.lightColor || '#ffffff';
         const total = size + margin * 2;
