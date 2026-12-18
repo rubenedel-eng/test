@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Spiele-Hub — Tic-Tac-Toe &amp; Vier Gewinnt</title>
   <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9) oder Vier Gewinnt (7×6) gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261218j" />
+  <link rel="stylesheet" href="styles.css?v=20261218k" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -61,104 +61,69 @@
 
     <!-- VIEW 0: SPIELAUSWAHL (ERSTES MENÜ) -->
     <section id="gameSelectView" class="menu-view" aria-label="Spielauswahl">
-      <div class="menu-hero hub-hero">
-        <div class="hub-eyebrow">
-          <span class="hub-eyebrow-dot" aria-hidden="true"></span>
-          <span>Lokal · Gegen KI · Online</span>
-        </div>
+      <div class="menu-hero">
         <div class="hub-preview" aria-hidden="true">
-          <span class="mini-mark mini-x float-a">X</span>
-          <span class="mini-mark mini-o float-b">O</span>
-          <span class="hub-divider"></span>
-          <span class="mini-disc mini-disc-x float-b"></span>
-          <span class="mini-disc mini-disc-o float-a"></span>
+          <span class="mini-mark mini-x">X</span>
+          <span class="mini-mark mini-o">O</span>
+          <span class="hub-sep">·</span>
+          <span class="mini-disc mini-disc-x"></span>
+          <span class="mini-disc mini-disc-o"></span>
         </div>
         <h2>Was möchtest du spielen?</h2>
-        <p>Wähle deinen Klassiker — danach folgt sofort die Modus-Auswahl.</p>
+        <p>Wähle zuerst ein Spiel — danach folgt die Modus-Auswahl.</p>
       </div>
 
-      <div class="game-showcase-grid">
-        <button id="chooseGameTttBtn" class="game-showcase-card showcase-ttt" type="button">
-          <div class="showcase-top">
-            <div class="showcase-board showcase-board-ttt" aria-hidden="true">
-              <span class="sc-cell sc-x win">X</span>
-              <span class="sc-cell sc-o">O</span>
-              <span class="sc-cell"></span>
-              <span class="sc-cell sc-o">O</span>
-              <span class="sc-cell sc-x win">X</span>
-              <span class="sc-cell"></span>
-              <span class="sc-cell"></span>
-              <span class="sc-cell"></span>
-              <span class="sc-cell sc-x win">X</span>
-            </div>
-            <div class="showcase-badges">
-              <span class="mini-tag">3×3</span>
-              <span class="mini-tag tag-accent-x">Ultimate</span>
-            </div>
+      <div class="hub-cards">
+        <button id="chooseGameTttBtn" class="mode-card game-pick-card" type="button">
+          <div class="game-pick-icon game-pick-ttt" aria-hidden="true">
+            <span class="gp-x">X</span>
+            <span class="gp-o">O</span>
+            <span class="gp-o">O</span>
+            <span class="gp-x">X</span>
           </div>
-          <div class="showcase-body">
-            <span class="showcase-title">Tic-Tac-Toe</span>
-            <span class="showcase-desc">Schnelles 3×3-Duell oder taktisches Ultimate (9×9).</span>
+          <div class="mode-body">
+            <span class="mode-title">Tic-Tac-Toe</span>
+            <span class="mode-desc">Standard (3×3) &amp; Ultimate (9×9 Taktik)</span>
           </div>
-          <div class="showcase-footer">
-            <span class="showcase-meta">2 Varianten · 3 KI-Stufen</span>
-            <span class="showcase-cta">Spielen <span class="mode-arrow" aria-hidden="true">→</span></span>
-          </div>
+          <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
 
-        <button id="chooseGameC4Btn" class="game-showcase-card showcase-c4" type="button">
-          <div class="showcase-top">
-            <div class="showcase-board showcase-board-c4" aria-hidden="true">
-              <span class="sc-disc"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc o"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc x"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc o"></span>
-              <span class="sc-disc o"></span>
-              <span class="sc-disc x"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc"></span>
-              <span class="sc-disc x win"></span>
-              <span class="sc-disc x win"></span>
-              <span class="sc-disc x win"></span>
-              <span class="sc-disc x win"></span>
-              <span class="sc-disc o"></span>
-            </div>
-            <div class="showcase-badges">
-              <span class="mini-tag tag-accent-o">7×6</span>
-              <span class="mini-tag">Schwerkraft</span>
-            </div>
+        <button id="chooseGameC4Btn" class="mode-card game-pick-card" type="button">
+          <div class="game-pick-icon game-pick-c4" aria-hidden="true">
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc o"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc o"></span>
+            <span class="gp-disc o"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc x"></span>
           </div>
-          <div class="showcase-body">
-            <span class="showcase-title">Vier Gewinnt</span>
-            <span class="showcase-desc">Lass Chips fallen und verbinde 4 in einer Reihe.</span>
+          <div class="mode-body">
+            <span class="mode-title">Vier Gewinnt</span>
+            <span class="mode-desc">Klassisches 7×6 Duell — 4 Steine in einer Reihe</span>
           </div>
-          <div class="showcase-footer">
-            <span class="showcase-meta">Hoch- &amp; Querformat</span>
-            <span class="showcase-cta">Spielen <span class="mode-arrow" aria-hidden="true">→</span></span>
-          </div>
+          <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
       </div>
     </section>
 
     <!-- VIEW 1: MODUS-MENÜ -->
     <section id="startMenuView" class="menu-view hidden" aria-label="Startmenü">
-      <div class="menu-hero mode-hero">
+      <div class="menu-hero">
         <div id="menuMarksTtt" class="menu-marks" aria-hidden="true">
-          <span class="mini-mark mini-x float-a">X</span>
+          <span class="mini-mark mini-x">X</span>
           <span class="mini-vs">vs</span>
-          <span class="mini-mark mini-o float-b">O</span>
+          <span class="mini-mark mini-o">O</span>
         </div>
         <div id="menuMarksC4" class="menu-marks hidden" aria-hidden="true">
-          <span class="mini-disc mini-disc-x mini-disc-lg float-a"></span>
+          <span class="mini-disc mini-disc-x mini-disc-lg"></span>
           <span class="mini-vs">vs</span>
-          <span class="mini-disc mini-disc-o mini-disc-lg float-b"></span>
+          <span class="mini-disc mini-disc-o mini-disc-lg"></span>
         </div>
         <h2 id="menuHeroTitle">Bereit für ein Duell?</h2>
         <p id="menuHeroDesc">Wähle zuerst die Spielvariante und starte dann lokal oder online.</p>
@@ -179,7 +144,7 @@
       </div>
 
       <div class="mode-cards">
-        <button id="chooseBotBtn" class="mode-card mode-card-bot" type="button">
+        <button id="chooseBotBtn" class="mode-card" type="button">
           <div class="mode-icon mode-icon-bot" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="4" y="8" width="16" height="12" rx="3"></rect>
@@ -196,7 +161,7 @@
           <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
 
-        <button id="chooseLocalBtn" class="mode-card mode-card-local" type="button">
+        <button id="chooseLocalBtn" class="mode-card" type="button">
           <div class="mode-icon mode-icon-local" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2" y="4" width="20" height="14" rx="2"></rect>
@@ -210,7 +175,7 @@
           <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
 
-        <button id="chooseOnlineBtn" class="mode-card mode-card-online" type="button">
+        <button id="chooseOnlineBtn" class="mode-card" type="button">
           <div class="mode-icon mode-icon-online" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"></circle>
