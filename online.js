@@ -4,6 +4,7 @@
       require('./game.js'),
       require('./ultimate.js'),
       require('./connect4.js'),
+      require('./muehle.js'),
       require('./mqtt-ws.js')
     );
   } else {
@@ -11,10 +12,11 @@
       root.TicTacToeEngine,
       root.UltimateTicTacToeEngine,
       root.Connect4Engine,
+      root.MuehleEngine,
       root.MqttWsClient
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Engine, UltimateEngine, Connect4Engine, MqttWs) {
+})(typeof self !== 'undefined' ? self : this, function (Engine, UltimateEngine, Connect4Engine, MuehleEngine, MqttWs) {
   const DEFAULT_BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt'
@@ -25,6 +27,7 @@
   function getEngineForVariant(variant) {
     if (variant === 'ultimate' && UltimateEngine) return UltimateEngine;
     if (variant === 'connect4' && Connect4Engine) return Connect4Engine;
+    if (variant === 'muehle' && MuehleEngine) return MuehleEngine;
     return Engine;
   }
 
@@ -54,6 +57,8 @@
         ? 'ultimate'
         : options.variant === 'connect4'
         ? 'connect4'
+        : options.variant === 'muehle'
+        ? 'muehle'
         : 'classic';
     const mySymbol = role === 'host' ? 'X' : 'O';
     const opponentSymbol = role === 'host' ? 'O' : 'X';
@@ -274,6 +279,8 @@
         const res =
           state.variant === 'ultimate'
             ? activeEngine.makeMove(state, msg.boardIndex, msg.cellIndex)
+            : state.variant === 'muehle'
+            ? activeEngine.makeMove(state, msg.move)
             : activeEngine.makeMove(state, msg.index);
         if (res.ok) {
           state = res.state;
@@ -418,6 +425,7 @@
       const prevMoveCount = state.history.length;
       const activeEngine = getEngineForState(state);
       const isUltimate = state.variant === 'ultimate';
+      const isMuehle = state.variant === 'muehle';
       const res = isUltimate
         ? activeEngine.makeMove(state, arg1, arg2)
         : activeEngine.makeMove(state, arg1);
@@ -430,6 +438,14 @@
               symbol: mySymbol,
               boardIndex: arg1,
               cellIndex: arg2,
+              round: state.round,
+              moveCount: prevMoveCount
+            }
+          : isMuehle
+          ? {
+              type: 'move',
+              symbol: mySymbol,
+              move: arg1,
               round: state.round,
               moveCount: prevMoveCount
             }

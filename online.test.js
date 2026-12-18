@@ -332,3 +332,86 @@ test('online Vier Gewinnt synchronizes variant, gravity drops, wins, and timeout
   host.leave();
 });
 
+test('online Mühle synchronizes variant, placement, mill formation, and capture removal', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of set) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  let hostSnap = null;
+  let guestSnap = null;
+  const host = Online.createOnlineSession({
+    role: 'host',
+    variant: 'muehle',
+    roomCode: 'MHL123',
+    starterMode: 'X',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      hostSnap = s;
+    }
+  });
+  host.start();
+
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode: 'MHL123',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      guestSnap = s;
+    }
+  });
+  guest.start();
+
+  assert.equal(guestSnap.state.variant, 'muehle');
+  assert.equal(host.sendMove({ type: 'place', to: 0 }).ok, true);
+  assert.equal(guest.sendMove({ type: 'place', to: 21 }).ok, true);
+  assert.equal(host.sendMove({ type: 'place', to: 1 }).ok, true);
+  assert.equal(guest.sendMove({ type: 'place', to: 22 }).ok, true);
+  assert.equal(host.sendMove({ type: 'place', to: 2 }).ok, true); // X completes mill [0,1,2]
+
+  assert.equal(hostSnap.state.pendingCapture, true);
+  assert.equal(guestSnap.state.pendingCapture, true);
+  assert.equal(guestSnap.state.currentPlayer, 'X');
+  assert.equal(guest.sendMove({ type: 'place', to: 9 }).ok, false); // Not guest's turn
+
+  assert.equal(host.sendMove({ type: 'remove', index: 21 }).ok, true);
+  assert.equal(guestSnap.state.pendingCapture, false);
+  assert.equal(guestSnap.state.board[21], null);
+  assert.equal(guestSnap.state.captured.X, 1);
+  assert.equal(guestSnap.state.currentPlayer, 'O');
+
+  guest.leave();
+  host.leave();
+});
+
+

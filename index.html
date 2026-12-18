@@ -2,10 +2,15 @@
 <html lang="de" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Spiele-Hub — Tic-Tac-Toe &amp; Vier Gewinnt</title>
-  <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9) oder Vier Gewinnt (7×6) gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261218k" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Spiele" />
+  <meta id="themeColorMeta" name="theme-color" content="#161514" />
+  <title>Spiele-Hub — Tic-Tac-Toe, Vier Gewinnt &amp; Mühle</title>
+  <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9), Vier Gewinnt (7×6) oder Mühle gegen Bots, lokal zu zweit oder online." />
+  <link rel="stylesheet" href="styles.css?v=20261218l" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -68,6 +73,17 @@
           <span class="hub-sep">·</span>
           <span class="mini-disc mini-disc-x"></span>
           <span class="mini-disc mini-disc-o"></span>
+          <span class="hub-sep">·</span>
+          <span class="mini-muehle-badge">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="2.5" width="19" height="19" rx="1.5"></rect>
+              <rect x="7.5" y="7.5" width="9" height="9" rx="1"></rect>
+              <line x1="12" y1="2.5" x2="12" y2="7.5"></line>
+              <line x1="12" y1="16.5" x2="12" y2="21.5"></line>
+              <line x1="2.5" y1="12" x2="7.5" y2="12"></line>
+              <line x1="16.5" y1="12" x2="21.5" y2="12"></line>
+            </svg>
+          </span>
         </div>
         <h2>Was möchtest du spielen?</h2>
         <p>Wähle zuerst ein Spiel — danach folgt die Modus-Auswahl.</p>
@@ -109,6 +125,30 @@
           </div>
           <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
+
+        <button id="chooseGameMuehleBtn" class="mode-card game-pick-card" type="button">
+          <div class="game-pick-icon game-pick-muehle" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="34" height="34" fill="none">
+              <rect x="4" y="4" width="28" height="28" rx="1.5" stroke="currentColor" stroke-width="1.6" opacity="0.48"></rect>
+              <rect x="10.5" y="10.5" width="15" height="15" rx="1" stroke="currentColor" stroke-width="1.5" opacity="0.48"></rect>
+              <line x1="18" y1="4" x2="18" y2="10.5" stroke="currentColor" stroke-width="1.5" opacity="0.48"></line>
+              <line x1="18" y1="25.5" x2="18" y2="32" stroke="currentColor" stroke-width="1.5" opacity="0.48"></line>
+              <line x1="4" y1="18" x2="10.5" y2="18" stroke="currentColor" stroke-width="1.5" opacity="0.48"></line>
+              <line x1="25.5" y1="18" x2="32" y2="18" stroke="currentColor" stroke-width="1.5" opacity="0.48"></line>
+              <circle cx="4" cy="4" r="2.7" fill="var(--x-color)"></circle>
+              <circle cx="18" cy="4" r="2.7" fill="var(--x-color)"></circle>
+              <circle cx="32" cy="4" r="2.7" fill="var(--x-color)"></circle>
+              <circle cx="10.5" cy="25.5" r="2.7" fill="var(--o-color)"></circle>
+              <circle cx="25.5" cy="25.5" r="2.7" fill="var(--o-color)"></circle>
+              <circle cx="32" cy="32" r="2.7" fill="var(--o-color)"></circle>
+            </svg>
+          </div>
+          <div class="mode-body">
+            <span class="mode-title">Mühle</span>
+            <span class="mode-desc">Klassisches Brettspiel — Setzen, Ziehen &amp; Springen</span>
+          </div>
+          <span class="mode-arrow" aria-hidden="true">→</span>
+        </button>
       </div>
     </section>
 
@@ -123,6 +163,20 @@
         <div id="menuMarksC4" class="menu-marks hidden" aria-hidden="true">
           <span class="mini-disc mini-disc-x mini-disc-lg"></span>
           <span class="mini-vs">vs</span>
+          <span class="mini-disc mini-disc-o mini-disc-lg"></span>
+        </div>
+        <div id="menuMarksMuehle" class="menu-marks hidden" aria-hidden="true">
+          <span class="mini-disc mini-disc-x mini-disc-lg"></span>
+          <span class="mini-muehle-badge">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="2.5" width="19" height="19" rx="1.5"></rect>
+              <rect x="7.5" y="7.5" width="9" height="9" rx="1"></rect>
+              <line x1="12" y1="2.5" x2="12" y2="7.5"></line>
+              <line x1="12" y1="16.5" x2="12" y2="21.5"></line>
+              <line x1="2.5" y1="12" x2="7.5" y2="12"></line>
+              <line x1="16.5" y1="12" x2="21.5" y2="12"></line>
+            </svg>
+          </span>
           <span class="mini-disc mini-disc-o mini-disc-lg"></span>
         </div>
         <h2 id="menuHeroTitle">Bereit für ein Duell?</h2>
@@ -540,6 +594,30 @@
         </div>
       </section>
 
+      <!-- MÜHLE (NINE MEN'S MORRIS) BOARD -->
+      <section id="muehleBoardWrapper" class="board-wrapper muehle-board-wrapper hidden">
+        <div class="muehle-hud" aria-label="Steinvorrat und Spielphase">
+          <div id="muehleTrayX" class="muehle-tray tray-x">
+            <span id="muehleTrayLabelX" class="muehle-tray-label">Vorrat</span>
+            <div id="muehleTrayDotsX" class="muehle-tray-dots" aria-hidden="true"></div>
+            <span id="muehleTrayCountX" class="muehle-tray-count">9</span>
+          </div>
+          <span id="muehlePhasePill" class="muehle-phase-pill">Setzphase</span>
+          <div id="muehleTrayO" class="muehle-tray tray-o">
+            <span id="muehleTrayCountO" class="muehle-tray-count">9</span>
+            <div id="muehleTrayDotsO" class="muehle-tray-dots" aria-hidden="true"></div>
+            <span id="muehleTrayLabelO" class="muehle-tray-label">Vorrat</span>
+          </div>
+        </div>
+        <div id="muehleStage" class="muehle-stage">
+          <svg id="muehleLinesSvg" class="muehle-lines-svg" viewBox="0 0 360 360" aria-hidden="true"></svg>
+          <svg id="muehleFxSvg" class="muehle-fx-svg" viewBox="0 0 360 360" aria-hidden="true"></svg>
+          <div id="muehleNodes" class="muehle-nodes" role="grid" aria-label="Mühle Spielfeld (24 Punkte)"></div>
+          <div id="muehleFxLayer" class="muehle-fx-layer" aria-hidden="true"></div>
+          <div id="muehleBanner" class="muehle-banner hidden" aria-hidden="true"></div>
+        </div>
+      </section>
+
       <section id="controlsBar" class="controls">
         <button id="undoBtn" class="btn btn-secondary" type="button" disabled>Zug zurück</button>
         <button id="nextRoundBtn" class="btn btn-primary" type="button">Runde neu starten</button>
@@ -585,14 +663,15 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218i"></script>
-  <script src="ultimate.js?v=20261218i"></script>
-  <script src="connect4.js?v=20261218i"></script>
-  <script src="bot.js?v=20261218i"></script>
-  <script src="jsqr.min.js?v=20261218i"></script>
-  <script src="qr.js?v=20261218i"></script>
-  <script src="mqtt-ws.js?v=20261218i"></script>
-  <script src="online.js?v=20261218i"></script>
-  <script src="app.js?v=20261218i"></script>
+  <script src="game.js?v=20261218l"></script>
+  <script src="ultimate.js?v=20261218l"></script>
+  <script src="connect4.js?v=20261218l"></script>
+  <script src="muehle.js?v=20261218l"></script>
+  <script src="bot.js?v=20261218l"></script>
+  <script src="jsqr.min.js?v=20261218l"></script>
+  <script src="qr.js?v=20261218l"></script>
+  <script src="mqtt-ws.js?v=20261218l"></script>
+  <script src="online.js?v=20261218l"></script>
+  <script src="app.js?v=20261218l"></script>
 </body>
 </html>

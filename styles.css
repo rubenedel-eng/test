@@ -56,6 +56,11 @@ html,
 body {
   margin: 0;
   padding: 0;
+  background: var(--bg);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -65,8 +70,11 @@ body {
   color: var(--text);
   display: flex;
   justify-content: center;
-  align-items: center;
-  padding: 20px 16px;
+  align-items: flex-start;
+  padding-top: max(20px, calc(12px + env(safe-area-inset-top, 0px)));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(20px, calc(12px + env(safe-area-inset-bottom, 0px)));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
@@ -74,6 +82,8 @@ body {
 .app-shell {
   width: 100%;
   max-width: 460px;
+  margin-top: auto;
+  margin-bottom: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -84,11 +94,9 @@ body {
   max-width: 460px;
 }
 
-.app-shell.ultimate-mode {
-  max-width: 540px;
-}
-
-.app-shell.connect4-mode {
+.app-shell.ultimate-mode,
+.app-shell.connect4-mode,
+.app-shell.muehle-mode {
   max-width: 540px;
 }
 
@@ -704,15 +712,21 @@ body {
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(3px);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-top: max(16px, calc(12px + env(safe-area-inset-top, 0px)));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(16px, calc(12px + env(safe-area-inset-bottom, 0px)));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
   z-index: 50;
 }
 
 .modal-card {
   width: 100%;
   max-width: 360px;
+  margin: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -2148,13 +2162,741 @@ kbd {
     outline-width: 2px;
     outline-offset: -3.5px;
   }
+
+  .muehle-board-wrapper {
+    padding: 9px 10px 10px;
+    gap: 6px;
+  }
+
+  .muehle-hud {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+
+  .muehle-tray {
+    gap: 4px;
+  }
+
+  .muehle-tray-label {
+    display: none;
+  }
+
+  .muehle-tray-dots {
+    gap: 2px;
+  }
+
+  .muehle-tray-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .muehle-phase-pill {
+    font-size: 0.68rem;
+    padding: 3px 8px;
+  }
+}
+
+/* ==================== MÜHLE (NINE MEN'S MORRIS) ==================== */
+
+.mini-muehle-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.game-pick-muehle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  color: var(--text);
+}
+
+.muehle-board-wrapper {
+  aspect-ratio: auto;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.muehle-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.muehle-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.muehle-tray-label {
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.muehle-tray-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.muehle-tray-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+
+.tray-x .muehle-tray-dot {
+  background: var(--x-color);
+}
+
+.tray-o .muehle-tray-dot {
+  background: var(--o-color);
+}
+
+.muehle-tray-dot.spent {
+  opacity: 0.16;
+  transform: scale(0.58);
+}
+
+.muehle-tray-dot.spent-pop {
+  animation: muehle-tray-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes muehle-tray-pop {
+  0% {
+    transform: scale(1.45);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.58);
+    opacity: 0.16;
+  }
+}
+
+.muehle-tray-count {
+  font-size: 0.78rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.3ch;
+  text-align: center;
+}
+
+.tray-x .muehle-tray-count {
+  color: var(--x-color);
+}
+
+.tray-o .muehle-tray-count {
+  color: var(--o-color);
+}
+
+.muehle-phase-pill {
+  font-size: 0.72rem;
+  font-weight: 750;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.muehle-phase-pill.phase-capture {
+  background: var(--win-bg);
+  color: var(--win-color);
+  border-color: var(--win-color);
+  animation: muehle-pill-pop 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.muehle-phase-pill.phase-flying {
+  background: var(--warn-bg);
+  color: var(--warn-color);
+  border-color: var(--warn-color);
+}
+
+@keyframes muehle-pill-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.muehle-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  background: #ebe6db;
+  border: 1.5px solid var(--border);
+  box-shadow: inset 0 2px 6px rgba(28, 25, 23, 0.08);
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-theme="dark"] .muehle-stage {
+  background: #272522;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.42);
+}
+
+.muehle-lines-svg,
+.muehle-fx-svg,
+.muehle-nodes,
+.muehle-fx-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.muehle-lines-svg {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.muehle-fx-svg {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.muehle-nodes {
+  z-index: 3;
+}
+
+.muehle-fx-layer {
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.muehle-board-line {
+  stroke: #b5ad9e;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  transition: stroke 0.2s ease, stroke-width 0.2s ease;
+}
+
+:root[data-theme="dark"] .muehle-board-line {
+  stroke: #4c4841;
+}
+
+.muehle-board-line.intro-draw {
+  animation: muehle-line-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--line-delay, 0ms);
+}
+
+@keyframes muehle-line-draw {
+  from {
+    stroke-dashoffset: var(--dash-len, 320);
+    opacity: 0.2;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.muehle-edge-highlight {
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  fill: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.muehle-edge-highlight.active {
+  opacity: 0.55;
+}
+
+.muehle-edge-highlight.turn-x {
+  stroke: var(--x-color);
+}
+
+.muehle-edge-highlight.turn-o {
+  stroke: var(--o-color);
+}
+
+/* Custom SVG Motion Trails, Flight Arcs & Mill Beams */
+.muehle-slide-trail {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: var(--trail-len, 120);
+  stroke-dashoffset: var(--trail-len, 120);
+  animation: muehle-trail-zip 390ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes muehle-trail-zip {
+  0% {
+    stroke-dashoffset: var(--trail-len, 120);
+    opacity: 0.78;
+  }
+  55% {
+    stroke-dashoffset: 0;
+    opacity: 0.65;
+  }
+  100% {
+    stroke-dashoffset: calc(var(--trail-len, 120) * -0.9);
+    opacity: 0;
+  }
+}
+
+.muehle-fly-arc {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 7;
+  opacity: 0;
+  animation: muehle-arc-fade 540ms ease-out forwards;
+}
+
+@keyframes muehle-arc-fade {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 40;
+  }
+  30% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -24;
+  }
+}
+
+.muehle-mill-beam {
+  fill: none;
+  stroke: var(--win-color);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-dasharray: var(--beam-len, 300);
+  stroke-dashoffset: var(--beam-len, 300);
+  filter: drop-shadow(0 0 6px var(--win-ring));
+  animation: muehle-beam-shoot 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.muehle-mill-beam.persistent {
+  stroke-width: 6;
+  opacity: 0.72;
+  animation:
+    muehle-beam-shoot 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    muehle-beam-breathe 1.3s ease-in-out 420ms infinite alternate;
+}
+
+@keyframes muehle-beam-shoot {
+  0% {
+    stroke-dashoffset: var(--beam-len, 300);
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+}
+
+@keyframes muehle-beam-breathe {
+  from {
+    opacity: 0.55;
+    stroke-width: 5.5;
+  }
+  to {
+    opacity: 0.9;
+    stroke-width: 7.5;
+  }
+}
+
+/* Interactive 24 Intersection Nodes */
+.muehle-node {
+  position: absolute;
+  width: 13.4%;
+  height: 13.4%;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.muehle-node:disabled {
+  cursor: default;
+}
+
+.muehle-node:focus-visible {
+  outline: 2.5px solid var(--o-color);
+  outline-offset: 2px;
+}
+
+.muehle-dot {
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: #a59c8d;
+  border: 2px solid #ebe6db;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+:root[data-theme="dark"] .muehle-dot {
+  background: #69635a;
+  border-color: #272522;
+}
+
+.muehle-node.intro-pop .muehle-dot {
+  animation: muehle-dot-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--node-delay, 0ms);
+}
+
+@keyframes muehle-dot-pop {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.28);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.muehle-node.can-place:hover .muehle-dot {
+  transform: scale(1.55);
+}
+
+.muehle-node.can-place.turn-x:hover .muehle-dot {
+  background: var(--x-color);
+  box-shadow: 0 0 0 5px var(--x-ring);
+}
+
+.muehle-node.can-place.turn-o:hover .muehle-dot {
+  background: var(--o-color);
+  box-shadow: 0 0 0 5px var(--o-ring);
+}
+
+/* Valid Destination Beacon */
+.muehle-node.valid-target .muehle-dot {
+  width: 44%;
+  height: 44%;
+  animation: muehle-target-beacon 1.15s ease-in-out infinite;
+}
+
+.muehle-node.valid-target.turn-x .muehle-dot {
+  background: var(--x-color);
+  box-shadow: 0 0 0 5px var(--x-ring);
+}
+
+.muehle-node.valid-target.turn-o .muehle-dot {
+  background: var(--o-color);
+  box-shadow: 0 0 0 5px var(--o-ring);
+}
+
+@keyframes muehle-target-beacon {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+/* Mühle Stones */
+.muehle-stone {
+  position: relative;
+  z-index: 2;
+  width: 82%;
+  height: 82%;
+  border-radius: 50%;
+  display: block;
+  will-change: transform;
+  box-shadow:
+    inset 0 -3.5px 0 rgba(0, 0, 0, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.26),
+    0 3px 7px rgba(0, 0, 0, 0.24);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.muehle-stone.x {
+  background: var(--x-color);
+}
+
+.muehle-stone.o {
+  background: var(--o-color);
+}
+
+.muehle-stone.placing {
+  animation: muehle-stone-place 390ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes muehle-stone-place {
+  0% {
+    transform: translateY(-18px) scale(1.36);
+    opacity: 0.35;
+  }
+  48% {
+    transform: translateY(1px) scaleX(1.13) scaleY(0.87);
+    opacity: 1;
+  }
+  74% {
+    transform: translateY(-3px) scaleX(0.96) scaleY(1.05);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.muehle-node.selectable:hover .muehle-stone {
+  transform: translateY(-2px) scale(1.07);
+}
+
+.muehle-node.selected .muehle-stone {
+  transform: translateY(-3px) scale(1.13);
+  box-shadow:
+    inset 0 -3.5px 0 rgba(0, 0, 0, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 8px 14px rgba(0, 0, 0, 0.32);
+}
+
+.muehle-node.selected::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2.5px dashed currentColor;
+  pointer-events: none;
+  animation: muehle-halo-spin 5.5s linear infinite;
+}
+
+.muehle-node.selected.turn-x {
+  color: var(--x-color);
+}
+
+.muehle-node.selected.turn-o {
+  color: var(--o-color);
+}
+
+@keyframes muehle-halo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.muehle-node.last-move .muehle-stone {
+  outline: 2.5px solid rgba(255, 255, 255, 0.92);
+  outline-offset: -4px;
+}
+
+.muehle-node.in-mill .muehle-stone {
+  outline: 2.5px solid var(--win-color);
+  outline-offset: 2px;
+}
+
+.muehle-node.mill-celebrate .muehle-stone {
+  animation: muehle-mill-wave 520ms cubic-bezier(0.22, 1, 0.36, 1) var(--mill-delay, 0ms) 2 alternate;
+}
+
+@keyframes muehle-mill-wave {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.16);
+  }
+}
+
+/* Capture Target Reticle & Protected Mill Dim */
+.muehle-node.removable .muehle-stone {
+  animation: muehle-removable-pulse 0.85s ease-in-out infinite alternate;
+}
+
+.muehle-node.removable::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px dashed var(--win-color);
+  pointer-events: none;
+  animation: muehle-halo-spin 3.8s linear infinite;
+}
+
+.muehle-node.removable:hover .muehle-stone {
+  transform: scale(1.12);
+}
+
+@keyframes muehle-removable-pulse {
+  from {
+    transform: scale(0.96);
+    filter: brightness(1);
+  }
+  to {
+    transform: scale(1.06);
+    filter: brightness(1.12);
+  }
+}
+
+.muehle-node.protected .muehle-stone {
+  opacity: 0.48;
+}
+
+/* FX Layer: Shockwave Ripples, Capture Ghost & Shatter Particles */
+.muehle-ripple-ring {
+  position: absolute;
+  width: 11%;
+  height: 11%;
+  border-radius: 50%;
+  border: 2.5px solid var(--fx-color, var(--text));
+  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0.82;
+  animation: muehle-shockwave 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes muehle-shockwave {
+  0% {
+    transform: translate(-50%, -50%) scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.15);
+    opacity: 0;
+  }
+}
+
+.muehle-capture-ghost {
+  position: absolute;
+  width: 11%;
+  height: 11%;
+  border-radius: 50%;
+  background: var(--fx-color, var(--x-color));
+  transform: translate(-50%, -50%) scale(1);
+  animation: muehle-capture-pop 340ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes muehle-capture-pop {
+  0% {
+    transform: translate(-50%, -50%) scale(1.15) rotate(0deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(0) rotate(90deg);
+    opacity: 0;
+  }
+}
+
+.muehle-particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fx-color, var(--x-color));
+  transform: translate(-50%, -50%);
+  animation: muehle-particle-burst 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes muehle-particle-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--px, 0px)), calc(-50% + var(--py, 0px))) scale(0.2);
+    opacity: 0;
+  }
+}
+
+/* Floating Mühle Event Banner */
+.muehle-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--win-color);
+  border: 2px solid var(--win-color);
+  box-shadow: var(--shadow-md);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.muehle-banner.show {
+  animation: muehle-banner-pop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes muehle-banner-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -35%) scale(0.8);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -62%) scale(0.95);
+  }
 }
 
 /* Full-Fit Landscape Mode ("Schräg Modus") */
 @media (orientation: landscape) and (max-height: 620px) {
   body {
-    padding: 8px 14px;
-    align-items: center;
+    align-items: flex-start;
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
   }
 
   .app-shell {
@@ -2164,7 +2906,8 @@ kbd {
 
   .app-shell.hub-mode,
   .app-shell.ultimate-mode,
-  .app-shell.connect4-mode {
+  .app-shell.connect4-mode,
+  .app-shell.muehle-mode {
     max-width: min(980px, 100%);
   }
 
@@ -2225,7 +2968,7 @@ kbd {
 
   .hub-cards {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
   }
 
@@ -2236,21 +2979,32 @@ kbd {
   }
 
   .mode-card {
-    padding: 14px 12px;
-    gap: 10px;
+    padding: 12px 11px;
+    gap: 9px;
   }
 
-  .mode-icon {
+  .mode-icon,
+  .game-pick-icon {
     width: 38px;
     height: 38px;
   }
 
+  .game-pick-c4 {
+    gap: 2px;
+    padding: 5px;
+  }
+
+  .gp-disc {
+    width: 6px;
+    height: 6px;
+  }
+
   .mode-title {
-    font-size: 0.94rem;
+    font-size: 0.92rem;
   }
 
   .mode-desc {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
 
   /* Side-by-Side Game View in Landscape — Full Board Always Visible */
@@ -2372,15 +3126,40 @@ kbd {
 
   .game-view #classicBoardWrapper,
   .game-view #ultimateBoardWrapper {
-    width: min(100%, calc(100dvh - 64px));
+    width: min(100%, calc(100dvh - 64px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
     padding: 10px;
   }
 
   .game-view #connect4BoardWrapper {
     --c4-gap: 4px;
-    width: min(100%, calc((100dvh - 96px) * 7 / 6));
+    width: min(100%, calc((100dvh - 96px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 7 / 6));
     padding: 8px 10px 10px;
     gap: 4px;
+  }
+
+  .game-view #muehleBoardWrapper {
+    width: min(100%, calc(100dvh - 102px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+    padding: 8px 10px 10px;
+    gap: 6px;
+  }
+
+  .game-view .muehle-hud {
+    padding: 4px 8px;
+    gap: 5px;
+  }
+
+  .game-view .muehle-tray-label {
+    display: none;
+  }
+
+  .game-view .muehle-tray-dot {
+    width: 5px;
+    height: 5px;
+  }
+
+  .game-view .muehle-phase-pill {
+    font-size: 0.65rem;
+    padding: 2px 7px;
   }
 
   .game-view .c4-col-bar {
@@ -2411,7 +3190,24 @@ kbd {
   .timer-pill.critical,
   .c4-disc.dropping,
   .c4-cell.impact-ripple::before,
-  .c4-cell.win-cell .c4-disc {
+  .c4-cell.win-cell .c4-disc,
+  .muehle-board-line.intro-draw,
+  .muehle-node.intro-pop .muehle-dot,
+  .muehle-node.valid-target .muehle-dot,
+  .muehle-stone.placing,
+  .muehle-node.selected::after,
+  .muehle-node.mill-celebrate .muehle-stone,
+  .muehle-node.removable .muehle-stone,
+  .muehle-node.removable::after,
+  .muehle-slide-trail,
+  .muehle-fly-arc,
+  .muehle-mill-beam,
+  .muehle-ripple-ring,
+  .muehle-capture-ghost,
+  .muehle-particle,
+  .muehle-banner.show,
+  .muehle-tray-dot.spent-pop,
+  .muehle-phase-pill.phase-capture {
     animation: none !important;
   }
 }

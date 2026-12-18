@@ -3,16 +3,18 @@
     module.exports = factory(
       require('./game.js'),
       require('./ultimate.js'),
-      require('./connect4.js')
+      require('./connect4.js'),
+      require('./muehle.js')
     );
   } else {
     root.TicTacToeBot = factory(
       root.TicTacToeEngine,
       root.UltimateTicTacToeEngine,
-      root.Connect4Engine
+      root.Connect4Engine,
+      root.MuehleEngine
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (ClassicEngine, UltimateEngine, Connect4Engine) {
+})(typeof self !== 'undefined' ? self : this, function (ClassicEngine, UltimateEngine, Connect4Engine, MuehleEngine) {
   const DIFFICULTIES = ['easy', 'medium', 'hard'];
   const WINNING_LINES = [
     [0, 1, 2],
@@ -652,6 +654,210 @@
     return pickRandom(tied).col;
   }
 
+  // ==================== MÜHLE (NINE MEN'S MORRIS) BOT ====================
+
+  function evaluateMuehleState(state, botSymbol) {
+    if (!MuehleEngine) return 0;
+    const oppSymbol = botSymbol === 'X' ? 'O' : 'X';
+    if (state.winner === botSymbol) return 100000;
+    if (state.winner === oppSymbol) return -100000;
+    if (state.isDraw) return 0;
+
+    const board = state.board;
+    let score = 0;
+
+    // 1. Stone count advantage (on board + in hand)
+    const botBoard = MuehleEngine.countStonesOnBoard(board, botSymbol);
+    const oppBoard = MuehleEngine.countStonesOnBoard(board, oppSymbol);
+    const botTotal = botBoard + state.inHand[botSymbol];
+    const oppTotal = oppBoard + state.inHand[oppSymbol];
+    score += (botTotal - oppTotal) * 52;
+
+    // 2. Mills and open 2-in-a-row threats
+    for (const [a, b, c] of MuehleEngine.MILLS) {
+      let botC = 0;
+      let oppC = 0;
+      if (board[a] === botSymbol) botC++;
+      else if (board[a] === oppSymbol) oppC++;
+      if (board[b] === botSymbol) botC++;
+      else if (board[b] === oppSymbol) oppC++;
+      if (board[c] === botSymbol) botC++;
+      else if (board[c] === oppSymbol) oppC++;
+
+      if (botC === 3) score += 32;
+      else if (oppC === 3) score -= 32;
+      else if (botC === 2 && oppC === 0) score += 14;
+      else if (oppC === 2 && botC === 0) score -= 15;
+    }
+
+    // 3. Intersection control & mobility (empty adjacent points)
+    for (let i = 0; i < MuehleEngine.POINTS; i++) {
+      const owner = board[i];
+      if (!owner) continue;
+      const deg = MuehleEngine.ADJACENCY[i].length;
+      let freeNeighbors = 0;
+      for (const n of MuehleEngine.ADJACENCY[i]) {
+        if (board[n] === null) freeNeighbors++;
+      }
+      const posVal = (deg === 4 ? 7 : deg === 3 ? 3 : 1) + freeNeighbors * 2.5;
+      if (owner === botSymbol) score += posVal;
+      else score -= posVal;
+    }
+
+    // 4. Pending capture bonus
+    if (state.pendingCapture) {
+      score += state.currentPlayer === botSymbol ? 42 : -42;
+    }
+
+    return score;
+  }
+
+  function scoreMuehleMoveQuick(state, move) {
+    const actor = state.currentPlayer;
+    const opp = MuehleEngine.otherPlayer(actor);
+    let prio = 0;
+
+    if (move.type === 'remove') {
+      const idx = move.index;
+      prio += MuehleEngine.ADJACENCY[idx].length * 5;
+      // Prefer capturing opponent stone that threatens a mill (part of a 2-in-a-row)
+      for (const line of MuehleEngine.MILLS_BY_POINT[idx]) {
+        let oppC = 0;
+        let emptyC = 0;
+        for (const p of line) {
+          if (state.board[p] === opp) oppC++;
+          else if (state.board[p] === null) emptyC++;
+        }
+        if (oppC === 2 && emptyC === 1) prio += 65;
+      }
+      return prio;
+    }
+
+    const to = move.to;
+    prio += MuehleEngine.ADJACENCY[to].length * 4;
+
+    // Check if move completes a mill or blocks an opponent's 2-in-a-row
+    for (const line of MuehleEngine.MILLS_BY_POINT[to]) {
+      let ownC = 0;
+      let oppC = 0;
+      for (const p of line) {
+        if (p === to) continue;
+        if (move.type === 'move' && p === move.from) continue;
+        if (state.board[p] === actor) ownC++;
+        else if (state.board[p] === opp) oppC++;
+      }
+      if (ownC === 2) prio += 130;
+      else if (oppC === 2) prio += 75;
+      else if (ownC === 1 && oppC === 0) prio += 14;
+    }
+
+    return prio;
+  }
+
+  function muehleAlphaBeta(state, botSymbol, depth, alpha, beta, ctx) {
+    if (
+      depth === 0 ||
+      state.winner ||
+      state.isDraw ||
+      state.matchWinner ||
+      Date.now() >= ctx.deadline
+    ) {
+      const base = evaluateMuehleState(state, botSymbol);
+      if (state.winner === botSymbol) return base + depth * 100;
+      if (state.winner && state.winner !== botSymbol) return base - depth * 100;
+      return base;
+    }
+
+    let legal = MuehleEngine.getLegalMoves(state);
+    if (legal.length === 0) return evaluateMuehleState(state, botSymbol);
+
+    legal.sort((a, b) => scoreMuehleMoveQuick(state, b) - scoreMuehleMoveQuick(state, a));
+    if (legal.length > ctx.maxBranch) {
+      legal = legal.slice(0, ctx.maxBranch);
+    }
+
+    const maximizing = state.currentPlayer === botSymbol;
+    let best = maximizing ? -Infinity : Infinity;
+
+    for (const move of legal) {
+      if (Date.now() >= ctx.deadline) break;
+      const res = MuehleEngine.makeMove(state, move);
+      if (!res.ok) continue;
+      // Do not burn depth when continuing with immediate capture after forming a mill
+      const nextDepth = res.state.pendingCapture ? depth : depth - 1;
+      const val = muehleAlphaBeta(res.state, botSymbol, nextDepth, alpha, beta, ctx);
+
+      if (maximizing) {
+        if (val > best) best = val;
+        if (best > alpha) alpha = best;
+      } else {
+        if (val < best) best = val;
+        if (best < beta) beta = best;
+      }
+      if (beta <= alpha) break;
+    }
+
+    return best === Infinity || best === -Infinity
+      ? evaluateMuehleState(state, botSymbol)
+      : best;
+  }
+
+  function chooseMuehleMove(state, difficulty = 'medium') {
+    if (!MuehleEngine || !state || state.winner || state.isDraw || state.matchWinner) {
+      return null;
+    }
+    const diff = normalizeDifficulty(difficulty);
+    const legal = MuehleEngine.getLegalMoves(state);
+    if (legal.length === 0) return null;
+    if (legal.length === 1) return legal[0];
+
+    const botSymbol = state.currentPlayer;
+
+    if (diff === 'easy') {
+      if (Math.random() < 0.3) {
+        const sorted = legal
+          .slice()
+          .sort((a, b) => scoreMuehleMoveQuick(state, b) - scoreMuehleMoveQuick(state, a));
+        return sorted[0];
+      }
+      return pickRandom(legal);
+    }
+
+    const ordered = legal
+      .slice()
+      .sort((a, b) => scoreMuehleMoveQuick(state, b) - scoreMuehleMoveQuick(state, a));
+
+    const searchDepth = diff === 'hard' ? (legal.length <= 12 ? 3 : 2) : 2;
+    const maxBranch = diff === 'hard' ? 14 : 9;
+    const budgetMs = diff === 'hard' ? 180 : 65;
+    const ctx = { deadline: Date.now() + budgetMs, maxBranch };
+    const candidates = ordered.length > 18 ? ordered.slice(0, 18) : ordered;
+
+    const scored = [];
+    for (const move of candidates) {
+      const res = MuehleEngine.makeMove(state, move);
+      if (!res.ok) continue;
+      if (res.state.winner === botSymbol) return move;
+      const nextDepth = res.state.pendingCapture ? searchDepth : searchDepth - 1;
+      const val = muehleAlphaBeta(res.state, botSymbol, nextDepth, -Infinity, Infinity, ctx);
+      scored.push({ move, val });
+      if (Date.now() >= ctx.deadline) break;
+    }
+
+    if (scored.length === 0) return candidates[0];
+    scored.sort((a, b) => b.val - a.val);
+
+    if (diff === 'medium' && scored.length >= 2) {
+      const top = scored[0].val;
+      const near = scored.filter((s) => s.val >= top - 16).slice(0, 3);
+      return pickRandom(near).move;
+    }
+
+    const bestVal = scored[0].val;
+    const tied = scored.filter((s) => s.val >= bestVal - 1.5);
+    return pickRandom(tied).move;
+  }
+
   function chooseMove(state, difficulty = 'medium') {
     if (!state || state.winner || state.isDraw || state.matchWinner) return null;
     if (state.variant === 'ultimate') {
@@ -659,6 +865,9 @@
     }
     if (state.variant === 'connect4') {
       return chooseConnect4Move(state, difficulty);
+    }
+    if (state.variant === 'muehle') {
+      return chooseMuehleMove(state, difficulty);
     }
     return chooseClassicMove(state, difficulty);
   }
@@ -668,8 +877,10 @@
     chooseClassicMove,
     chooseUltimateMove,
     chooseConnect4Move,
+    chooseMuehleMove,
     chooseMove,
     evaluateUltimateState,
-    evaluateConnect4Board
+    evaluateConnect4Board,
+    evaluateMuehleState
   };
 });

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const Classic = require('./game.js');
 const Ultimate = require('./ultimate.js');
 const Connect4 = require('./connect4.js');
+const Muehle = require('./muehle.js');
 const Bot = require('./bot.js');
 
 test('Classic hard bot takes immediate win and blocks immediate threat', () => {
@@ -131,4 +132,36 @@ test('Connect4 bot takes immediate win, blocks threat, and plays legal fast move
     }
   }
 });
+
+test('Mühle bot completes immediate mill, chooses legal capture, and plays fast across all difficulties', () => {
+  let millState = Muehle.createGameState({ startingPlayer: 'X' });
+  millState = Muehle.makeMove(millState, { type: 'place', to: 0 }).state;
+  millState = Muehle.makeMove(millState, { type: 'place', to: 21 }).state;
+  millState = Muehle.makeMove(millState, { type: 'place', to: 1 }).state;
+  millState = Muehle.makeMove(millState, { type: 'place', to: 22 }).state;
+
+  const move = Bot.chooseMove(millState, 'hard');
+  assert.deepEqual(move, { type: 'place', to: 2 });
+
+  const afterMill = Muehle.makeMove(millState, move).state;
+  assert.equal(afterMill.pendingCapture, true);
+  const captureMove = Bot.chooseMove(afterMill, 'hard');
+  assert.equal(captureMove.type, 'remove');
+  assert.ok(captureMove.index === 21 || captureMove.index === 22);
+
+  for (const diff of ['easy', 'medium', 'hard']) {
+    let state = Muehle.createGameState();
+    for (let ply = 0; ply < 24 && !state.winner && !state.isDraw; ply++) {
+      const start = Date.now();
+      const m = Bot.chooseMove(state, diff);
+      const elapsed = Date.now() - start;
+      assert.ok(m && typeof m === 'object');
+      assert.ok(elapsed < 400, `Mühle ${diff} ply ${ply} took ${elapsed}ms`);
+      const res = Muehle.makeMove(state, m);
+      assert.equal(res.ok, true, `Illegal Mühle move by ${diff}: ${res.reason}`);
+      state = res.state;
+    }
+  }
+});
+
 

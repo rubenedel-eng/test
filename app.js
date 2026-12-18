@@ -2,6 +2,7 @@
   const ClassicEngine = window.TicTacToeEngine;
   const UltimateEngine = window.UltimateTicTacToeEngine;
   const Connect4Engine = window.Connect4Engine;
+  const MuehleEngine = window.MuehleEngine;
   const Bot = window.TicTacToeBot;
   const Online = window.TicTacToeOnline;
   const QR = window.TicTacToeQR;
@@ -11,17 +12,20 @@
     easy: {
       label: 'Leicht',
       hint: 'Leicht: Spielt entspannt und macht Fehler — ideal zum Ausprobieren.',
-      c4Hint: 'Leicht: Lässt Steine locker fallen und übersieht manchmal Vierer.'
+      c4Hint: 'Leicht: Lässt Steine locker fallen und übersieht manchmal Vierer.',
+      muehleHint: 'Leicht: Spielt entspannt und lässt offene Mühlen manchmal liegen.'
     },
     medium: {
       label: 'Mittel',
       hint: 'Mittel: Blockt Gefahren und spielt solide Taktik, bleibt aber schlagbar.',
-      c4Hint: 'Mittel: Blockt direkte Vierer und baut solide Reihen auf.'
+      c4Hint: 'Mittel: Blockt direkte Vierer und baut solide Reihen auf.',
+      muehleHint: 'Mittel: Blockt Mühlen und spielt taktisch, bleibt aber schlagbar.'
     },
     hard: {
       label: 'Schwer',
       hint: 'Schwer: Unschlagbar im 3×3 und starke Alpha-Beta-KI im Ultimate-Modus.',
-      c4Hint: 'Schwer: Starke Alpha-Beta-KI mit Vorausplanung über mehrere Züge.'
+      c4Hint: 'Schwer: Starke Alpha-Beta-KI mit Vorausplanung über mehrere Züge.',
+      muehleHint: 'Schwer: Starke Alpha-Beta-KI mit Fokus auf Mühlen, Blockaden & Kreuzungen.'
     }
   };
 
@@ -49,6 +53,7 @@
   ];
 
   const els = {
+    themeColorMeta: document.getElementById('themeColorMeta'),
     appShell: document.getElementById('appShell'),
     backToMenuBtn: document.getElementById('backToMenuBtn'),
     headerTitle: document.getElementById('headerTitle'),
@@ -64,10 +69,12 @@
     gameSelectView: document.getElementById('gameSelectView'),
     chooseGameTttBtn: document.getElementById('chooseGameTttBtn'),
     chooseGameC4Btn: document.getElementById('chooseGameC4Btn'),
+    chooseGameMuehleBtn: document.getElementById('chooseGameMuehleBtn'),
 
     startMenuView: document.getElementById('startMenuView'),
     menuMarksTtt: document.getElementById('menuMarksTtt'),
     menuMarksC4: document.getElementById('menuMarksC4'),
+    menuMarksMuehle: document.getElementById('menuMarksMuehle'),
     menuHeroTitle: document.getElementById('menuHeroTitle'),
     menuHeroDesc: document.getElementById('menuHeroDesc'),
     variantCard: document.getElementById('variantCard'),
@@ -176,6 +183,23 @@
     connect4WinLineSvg: document.getElementById('connect4WinLineSvg'),
     connect4WinLine: document.getElementById('connect4WinLine'),
 
+    muehleBoardWrapper: document.getElementById('muehleBoardWrapper'),
+    muehleTrayX: document.getElementById('muehleTrayX'),
+    muehleTrayO: document.getElementById('muehleTrayO'),
+    muehleTrayLabelX: document.getElementById('muehleTrayLabelX'),
+    muehleTrayLabelO: document.getElementById('muehleTrayLabelO'),
+    muehleTrayDotsX: document.getElementById('muehleTrayDotsX'),
+    muehleTrayDotsO: document.getElementById('muehleTrayDotsO'),
+    muehleTrayCountX: document.getElementById('muehleTrayCountX'),
+    muehleTrayCountO: document.getElementById('muehleTrayCountO'),
+    muehlePhasePill: document.getElementById('muehlePhasePill'),
+    muehleStage: document.getElementById('muehleStage'),
+    muehleLinesSvg: document.getElementById('muehleLinesSvg'),
+    muehleFxSvg: document.getElementById('muehleFxSvg'),
+    muehleNodes: document.getElementById('muehleNodes'),
+    muehleFxLayer: document.getElementById('muehleFxLayer'),
+    muehleBanner: document.getElementById('muehleBanner'),
+
     turnTimerPill: document.getElementById('turnTimerPill'),
     turnTimerText: document.getElementById('turnTimerText'),
     turnTimerTrack: document.getElementById('turnTimerTrack'),
@@ -207,6 +231,13 @@
   let c4ColIndicators = [];
   let c4HoverCol = -1;
   let c4SoundTimers = [];
+  let muehleNodeRefs = [];
+  let muehleEdgeHighlightRefs = new Map();
+  let muehleTrayDotRefs = { X: [], O: [] };
+  let muehleSelectedNode = -1;
+  let muehleLastAnimatedKey = '';
+  let muehleIntroKey = '';
+  let muehleBannerTimer = null;
   let prefs = loadPrefs();
   let activeBotHumanSymbol = prefs.botHumanSymbol === 'O' ? 'O' : 'X';
   let currentScreen = 'game_select'; // 'game_select' | 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
@@ -256,7 +287,12 @@
       return {
         ...defaults,
         ...parsed,
-        game: parsed.game === 'connect4' ? 'connect4' : 'tictactoe',
+        game:
+          parsed.game === 'connect4'
+            ? 'connect4'
+            : parsed.game === 'muehle'
+            ? 'muehle'
+            : 'tictactoe',
         variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic',
         botDifficulty: BOT_DIFF_META[parsed.botDifficulty] ? parsed.botDifficulty : 'medium',
         botHumanSymbol: botSym,
@@ -279,11 +315,14 @@
   function getEngineForVariant(variant) {
     if (variant === 'ultimate') return UltimateEngine;
     if (variant === 'connect4') return Connect4Engine;
+    if (variant === 'muehle') return MuehleEngine;
     return ClassicEngine;
   }
 
   function getEffectiveVariant() {
-    return prefs.game === 'connect4' ? 'connect4' : prefs.variant;
+    if (prefs.game === 'connect4') return 'connect4';
+    if (prefs.game === 'muehle') return 'muehle';
+    return prefs.variant;
   }
 
   function resolveBotHumanSymbol() {
@@ -347,6 +386,45 @@
         playNote(600, now, 0.028, 0.045, 'square');
       } else if (type === 'c4_tap') {
         playNote(320, now, 0.035, 0.05, 'sine');
+      } else if (type === 'muehle_place_x') {
+        playNote(240, now, 0.07, 0.12, 'triangle');
+        playNote(490, now + 0.01, 0.04, 0.05, 'sine');
+      } else if (type === 'muehle_place_o') {
+        playNote(290, now, 0.07, 0.12, 'triangle');
+        playNote(560, now + 0.01, 0.04, 0.05, 'sine');
+      } else if (type === 'muehle_slide') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(380, now + 0.12);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (type === 'muehle_fly') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(310, now);
+        osc.frequency.exponentialRampToValueAtTime(620, now + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.28);
+        gain.gain.setValueAtTime(0.075, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.31);
+      } else if (type === 'muehle_mill') {
+        playNote(523.25, now, 0.11, 0.085, 'triangle');
+        playNote(659.25, now + 0.075, 0.12, 0.085, 'triangle');
+        playNote(783.99, now + 0.15, 0.18, 0.095, 'sine');
+        playNote(1046.5, now + 0.22, 0.22, 0.07, 'sine');
+      } else if (type === 'muehle_capture') {
+        playNote(460, now, 0.06, 0.09, 'triangle');
+        playNote(270, now + 0.055, 0.12, 0.09, 'sine');
       } else if (type === 'win') {
         playNote(523.25, now, 0.12, 0.08);
         playNote(659.25, now + 0.09, 0.12, 0.08);
@@ -361,6 +439,31 @@
       }
     } catch {
       // Ignore audio failures
+    }
+  }
+
+  function playMuehleMoveSound(state, player) {
+    const lm = state.lastMove;
+    if (state.winner) {
+      playTone('win');
+      return;
+    }
+    if (state.isDraw) {
+      playTone('draw');
+      return;
+    }
+    if (!lm) {
+      playTone(player === 'O' ? 'muehle_place_o' : 'muehle_place_x');
+      return;
+    }
+    if (lm.type === 'remove') {
+      playTone('muehle_capture');
+    } else if (lm.formedMills && lm.formedMills.length > 0) {
+      playTone('muehle_mill');
+    } else if (lm.type === 'move') {
+      playTone(lm.isFly ? 'muehle_fly' : 'muehle_slide');
+    } else {
+      playTone(player === 'O' ? 'muehle_place_o' : 'muehle_place_x');
     }
   }
 
@@ -444,6 +547,17 @@
     return prefs.game === 'connect4';
   }
 
+  function isMuehleContext() {
+    if (isGameScreen()) {
+      return getActiveState().variant === 'muehle';
+    }
+    return prefs.game === 'muehle';
+  }
+
+  function isDiscGameContext() {
+    return isConnect4Context() || isMuehleContext();
+  }
+
   function isUltimateActive() {
     const state = getActiveState();
     return isGameScreen() && state.variant === 'ultimate';
@@ -454,8 +568,17 @@
     return isGameScreen() && state.variant === 'connect4';
   }
 
+  function isMuehleActive() {
+    const state = getActiveState();
+    return isGameScreen() && state.variant === 'muehle';
+  }
+
+  function isDiscGameActive() {
+    return isConnect4Active() || isMuehleActive();
+  }
+
   function getSymbolLabel(symbol) {
-    if (isConnect4Active()) {
+    if (isDiscGameActive()) {
       return symbol === 'X' ? 'Rot' : 'Blau';
     }
     return symbol;
@@ -567,11 +690,139 @@
     }
   }
 
+  function getMuehleSvgPoint(idx) {
+    const [gx, gy] = MuehleEngine.COORDS[idx];
+    return {
+      x: 30 + gx * 50,
+      y: 30 + gy * 50
+    };
+  }
+
+  function clearMuehleFx() {
+    if (els.muehleFxSvg) els.muehleFxSvg.innerHTML = '';
+    if (els.muehleFxLayer) els.muehleFxLayer.innerHTML = '';
+    if (muehleBannerTimer) {
+      clearTimeout(muehleBannerTimer);
+      muehleBannerTimer = null;
+    }
+    if (els.muehleBanner) {
+      els.muehleBanner.classList.add('hidden');
+      els.muehleBanner.classList.remove('show');
+    }
+  }
+
+  function buildMuehleBoardDom() {
+    if (!MuehleEngine || !els.muehleLinesSvg || !els.muehleNodes) return;
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    els.muehleLinesSvg.innerHTML = '';
+    els.muehleNodes.innerHTML = '';
+    muehleNodeRefs = [];
+    muehleEdgeHighlightRefs = new Map();
+
+    // 3 concentric squares + 4 cross spokes
+    const squares = [
+      { x: 30, y: 30, size: 300, delay: 0 },
+      { x: 80, y: 80, size: 200, delay: 90 },
+      { x: 130, y: 130, size: 100, delay: 180 }
+    ];
+    for (const sq of squares) {
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', String(sq.x));
+      rect.setAttribute('y', String(sq.y));
+      rect.setAttribute('width', String(sq.size));
+      rect.setAttribute('height', String(sq.size));
+      rect.setAttribute('rx', '2');
+      rect.setAttribute('class', 'muehle-board-line');
+      const perim = sq.size * 4;
+      rect.style.strokeDasharray = String(perim);
+      rect.style.setProperty('--dash-len', String(perim));
+      rect.style.setProperty('--line-delay', `${sq.delay}ms`);
+      els.muehleLinesSvg.appendChild(rect);
+    }
+
+    const spokes = [
+      [180, 30, 180, 130, 240],
+      [180, 230, 180, 330, 270],
+      [30, 180, 130, 180, 300],
+      [230, 180, 330, 180, 330]
+    ];
+    for (const [x1, y1, x2, y2, delay] of spokes) {
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', String(x1));
+      line.setAttribute('y1', String(y1));
+      line.setAttribute('x2', String(x2));
+      line.setAttribute('y2', String(y2));
+      line.setAttribute('class', 'muehle-board-line');
+      line.style.strokeDasharray = '100';
+      line.style.setProperty('--dash-len', '100');
+      line.style.setProperty('--line-delay', `${delay}ms`);
+      els.muehleLinesSvg.appendChild(line);
+    }
+
+    // Highlightable edge overlays for selected stone valid neighbor paths
+    for (const [a, b] of MuehleEngine.EDGES) {
+      const p1 = getMuehleSvgPoint(a);
+      const p2 = getMuehleSvgPoint(b);
+      const hl = document.createElementNS(SVG_NS, 'line');
+      hl.setAttribute('x1', String(p1.x));
+      hl.setAttribute('y1', String(p1.y));
+      hl.setAttribute('x2', String(p2.x));
+      hl.setAttribute('y2', String(p2.y));
+      hl.setAttribute('class', 'muehle-edge-highlight');
+      els.muehleLinesSvg.appendChild(hl);
+      muehleEdgeHighlightRefs.set(`${a}-${b}`, hl);
+    }
+
+    // 24 interactive intersection nodes
+    for (let i = 0; i < MuehleEngine.POINTS; i++) {
+      const { x, y } = getMuehleSvgPoint(i);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'muehle-node';
+      btn.dataset.index = String(i);
+      btn.dataset.value = '';
+      btn.style.left = `${(x / 360) * 100}%`;
+      btn.style.top = `${(y / 360) * 100}%`;
+      const distFromCenter = Math.hypot(x - 180, y - 180);
+      btn.style.setProperty('--node-delay', `${Math.round((distFromCenter / 220) * 240)}ms`);
+      btn.setAttribute('aria-label', `Mühle Feld ${i + 1}`);
+
+      const dot = document.createElement('span');
+      dot.className = 'muehle-dot';
+      btn.appendChild(dot);
+
+      els.muehleNodes.appendChild(btn);
+      muehleNodeRefs.push(btn);
+    }
+
+    // Build 9-stone tray dots for both players
+    if (els.muehleTrayDotsX && els.muehleTrayDotsO) {
+      els.muehleTrayDotsX.innerHTML = '';
+      els.muehleTrayDotsO.innerHTML = '';
+      muehleTrayDotRefs = { X: [], O: [] };
+      for (let i = 0; i < MuehleEngine.STONES_PER_PLAYER; i++) {
+        const dx = document.createElement('span');
+        dx.className = 'muehle-tray-dot';
+        els.muehleTrayDotsX.appendChild(dx);
+        muehleTrayDotRefs.X.push(dx);
+
+        const doEl = document.createElement('span');
+        doEl.className = 'muehle-tray-dot';
+        els.muehleTrayDotsO.appendChild(doEl);
+        muehleTrayDotRefs.O.push(doEl);
+      }
+    }
+  }
+
   function setScreen(nextScreen) {
     cancelPendingBotMove();
     cancelPendingC4Audio();
     resetTurnTimerKey();
     c4HoverCol = -1;
+    muehleSelectedNode = -1;
+    muehleLastAnimatedKey = '';
+    muehleIntroKey = '';
+    clearMuehleFx();
     if (currentScreen === 'online' || currentScreen === 'lobby') {
       if (nextScreen !== 'online' && nextScreen !== 'lobby') {
         cleanupOnlineSession();
@@ -606,19 +857,32 @@
 
   function renderVariantSelector() {
     const isC4 = isConnect4Context();
-    const isUltimate = !isC4 && prefs.variant === 'ultimate';
+    const isMuehle = isMuehleContext();
+    const isDisc = isC4 || isMuehle;
+    const isUltimate = !isDisc && prefs.variant === 'ultimate';
 
-    els.menuMarksTtt.classList.toggle('hidden', isC4);
+    els.menuMarksTtt.classList.toggle('hidden', isDisc);
     els.menuMarksC4.classList.toggle('hidden', !isC4);
-    els.variantCard.classList.toggle('hidden', isC4);
-    els.botVariantField.classList.toggle('hidden', isC4);
-    els.onlineVariantField.classList.toggle('hidden', isC4);
-    els.localVariantField.classList.toggle('hidden', isC4);
+    els.menuMarksMuehle.classList.toggle('hidden', !isMuehle);
+    els.variantCard.classList.toggle('hidden', isDisc);
+    els.botVariantField.classList.toggle('hidden', isDisc);
+    els.onlineVariantField.classList.toggle('hidden', isDisc);
+    els.localVariantField.classList.toggle('hidden', isDisc);
 
     if (isC4) {
       els.menuHeroTitle.textContent = 'Bereit für Vier Gewinnt?';
       els.menuHeroDesc.textContent = 'Wähle einen Spielmodus — gegen Bot, lokal oder online.';
       els.chooseBotDesc.textContent = 'Vier Gewinnt (7×6) — Leicht, Mittel oder Schwer';
+      els.onlineHostRolePill.textContent = 'Du spielst Rot';
+      els.onlineGuestRolePill.textContent = 'Du spielst Blau';
+      els.onlineStarterModeSelect.options[0].textContent = 'Du (Rot) startest';
+      els.onlineStarterModeSelect.options[1].textContent = 'Gast (Blau) startet';
+      els.starterModeSelect.options[0].textContent = 'Spieler 1 (Rot) startet';
+      els.starterModeSelect.options[1].textContent = 'Spieler 2 (Blau) startet';
+    } else if (isMuehle) {
+      els.menuHeroTitle.textContent = 'Bereit für Mühle?';
+      els.menuHeroDesc.textContent = 'Setzen, Ziehen & Springen — gegen Bot, lokal oder online.';
+      els.chooseBotDesc.textContent = 'Mühle (9 Steine) — Leicht, Mittel oder Schwer';
       els.onlineHostRolePill.textContent = 'Du spielst Rot';
       els.onlineGuestRolePill.textContent = 'Du spielst Blau';
       els.onlineStarterModeSelect.options[0].textContent = 'Du (Rot) startest';
@@ -656,6 +920,8 @@
 
   function renderBotSetup() {
     const isC4 = prefs.game === 'connect4';
+    const isMuehle = prefs.game === 'muehle';
+    const isDisc = isC4 || isMuehle;
     const diff = prefs.botDifficulty;
     const diffButtons = [
       [els.botDiffEasyBtn, 'easy'],
@@ -668,12 +934,12 @@
       btn.setAttribute('aria-selected', String(active));
     }
     const meta = BOT_DIFF_META[diff] || BOT_DIFF_META.medium;
-    els.botDiffHint.textContent = isC4 ? meta.c4Hint : meta.hint;
+    els.botDiffHint.textContent = isC4 ? meta.c4Hint : isMuehle ? meta.muehleHint : meta.hint;
 
-    els.botBadgeX.textContent = isC4 ? '' : 'X';
-    els.botBadgeO.textContent = isC4 ? '' : 'O';
-    els.botBadgeX.classList.toggle('badge-disc', isC4);
-    els.botBadgeO.classList.toggle('badge-disc', isC4);
+    els.botBadgeX.textContent = isDisc ? '' : 'X';
+    els.botBadgeO.textContent = isDisc ? '' : 'O';
+    els.botBadgeX.classList.toggle('badge-disc', isDisc);
+    els.botBadgeO.classList.toggle('badge-disc', isDisc);
 
     const sym = prefs.botHumanSymbol;
     const symButtons = [
@@ -713,15 +979,19 @@
     els.botDifficultyField.classList.toggle('hidden', !isBot);
 
     const isC4 = isConnect4Context();
+    const isMuehle = isMuehleContext();
     const ultimateMode = isUltimateActive();
     const c4Mode = isConnect4Active();
+    const muehleMode = isMuehleActive();
 
     els.appShell.classList.toggle('hub-mode', currentScreen === 'game_select');
     els.appShell.classList.toggle('ultimate-mode', ultimateMode);
     els.appShell.classList.toggle('connect4-mode', c4Mode);
-    els.classicBoardWrapper.classList.toggle('hidden', ultimateMode || c4Mode);
+    els.appShell.classList.toggle('muehle-mode', muehleMode);
+    els.classicBoardWrapper.classList.toggle('hidden', ultimateMode || c4Mode || muehleMode);
     els.ultimateBoardWrapper.classList.toggle('hidden', !ultimateMode);
     els.connect4BoardWrapper.classList.toggle('hidden', !c4Mode);
+    els.muehleBoardWrapper.classList.toggle('hidden', !muehleMode);
 
     if (currentScreen === 'game_select') {
       els.headerTitle.textContent = 'Spiele';
@@ -740,6 +1010,21 @@
         els.headerSubtitle.textContent = '7×6 · Lokal auf einem Gerät';
       } else if (currentScreen === 'online' && onlineSnapshot) {
         els.headerSubtitle.textContent = `Online · Raum ${onlineSnapshot.roomCode}`;
+      }
+    } else if (isMuehle) {
+      els.headerTitle.textContent = 'Mühle';
+      if (currentScreen === 'menu') {
+        els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
+      } else if (currentScreen === 'bot_setup') {
+        els.headerSubtitle.textContent = '9 Steine · Gegen Bot';
+      } else if (currentScreen === 'lobby') {
+        els.headerSubtitle.textContent = 'Online-Multiplayer';
+      } else if (currentScreen === 'bot') {
+        els.headerSubtitle.textContent = `9 Steine · Gegen ${getBotLabel()}`;
+      } else if (currentScreen === 'local') {
+        els.headerSubtitle.textContent = '9 Steine · Lokal auf einem Gerät';
+      } else if (currentScreen === 'online' && onlineSnapshot) {
+        els.headerSubtitle.textContent = `Mühle Online · Raum ${onlineSnapshot.roomCode}`;
       }
     } else {
       els.headerTitle.textContent = 'Tic-Tac-Toe';
@@ -808,7 +1093,7 @@
     if (snap.phase === 'connected') {
       els.onlineConnDot.classList.add('connected');
       const oppName = snap.role === 'host' ? snap.guestName : snap.hostName;
-      const myLabel = isConnect4Active() ? getSymbolLabel(snap.mySymbol) : snap.mySymbol;
+      const myLabel = isDiscGameActive() ? getSymbolLabel(snap.mySymbol) : snap.mySymbol;
       els.onlineConnLabel.textContent = `Du bist ${myLabel} · Verbunden mit ${oppName}`;
     } else if (snap.phase === 'opponent_left' || snap.phase === 'error') {
       els.onlineConnDot.classList.add('disconnected');
@@ -1060,6 +1345,456 @@
     requestAnimationFrame(() => updateConnect4WinLine(state));
   }
 
+  function prefersReducedMotion() {
+    return (
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function triggerMuehleBoardIntro() {
+    if (!els.muehleLinesSvg || prefersReducedMotion()) return;
+    const lines = els.muehleLinesSvg.querySelectorAll('.muehle-board-line');
+    lines.forEach((el) => {
+      el.classList.remove('intro-draw');
+      void el.getBoundingClientRect();
+      el.classList.add('intro-draw');
+    });
+    muehleNodeRefs.forEach((btn) => {
+      btn.classList.remove('intro-pop');
+      void btn.offsetWidth;
+      btn.classList.add('intro-pop');
+    });
+  }
+
+  function spawnMuehleRipple(idx, colorVar, delayMs = 0) {
+    if (!els.muehleFxLayer || prefersReducedMotion()) return;
+    const { x, y } = getMuehleSvgPoint(idx);
+    const ring = document.createElement('span');
+    ring.className = 'muehle-ripple-ring';
+    ring.style.left = `${(x / 360) * 100}%`;
+    ring.style.top = `${(y / 360) * 100}%`;
+    ring.style.setProperty('--fx-color', colorVar);
+    if (delayMs > 0) ring.style.animationDelay = `${delayMs}ms`;
+    els.muehleFxLayer.appendChild(ring);
+    setTimeout(() => ring.remove(), 520 + delayMs);
+  }
+
+  function showMuehleBanner(text) {
+    if (!els.muehleBanner) return;
+    if (muehleBannerTimer) {
+      clearTimeout(muehleBannerTimer);
+      muehleBannerTimer = null;
+    }
+    els.muehleBanner.textContent = text;
+    els.muehleBanner.classList.remove('hidden', 'show');
+    void els.muehleBanner.offsetWidth;
+    els.muehleBanner.classList.add('show');
+    muehleBannerTimer = setTimeout(() => {
+      els.muehleBanner.classList.add('hidden');
+      els.muehleBanner.classList.remove('show');
+      muehleBannerTimer = null;
+    }, 1380);
+  }
+
+  function animateMuehleSlide(fromIdx, toIdx, stoneEl, player) {
+    if (prefersReducedMotion()) return;
+    const colorVar = player === 'X' ? 'var(--x-color)' : 'var(--o-color)';
+    const p1 = getMuehleSvgPoint(fromIdx);
+    const p2 = getMuehleSvgPoint(toIdx);
+
+    // SVG glowing motion trail along the board line
+    if (els.muehleFxSvg) {
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const trail = document.createElementNS(SVG_NS, 'line');
+      const len = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      trail.setAttribute('x1', String(p1.x));
+      trail.setAttribute('y1', String(p1.y));
+      trail.setAttribute('x2', String(p2.x));
+      trail.setAttribute('y2', String(p2.y));
+      trail.setAttribute('class', 'muehle-slide-trail');
+      trail.style.stroke = colorVar;
+      trail.style.setProperty('--trail-len', String(Math.round(len)));
+      els.muehleFxSvg.appendChild(trail);
+      setTimeout(() => trail.remove(), 440);
+    }
+
+    // Smooth physical glide of the stone from source vertex to destination vertex
+    const fromBtn = muehleNodeRefs[fromIdx];
+    const toBtn = muehleNodeRefs[toIdx];
+    if (stoneEl && fromBtn && toBtn && typeof stoneEl.animate === 'function') {
+      const rFrom = fromBtn.getBoundingClientRect();
+      const rTo = toBtn.getBoundingClientRect();
+      const dx = rFrom.left - rTo.left;
+      const dy = rFrom.top - rTo.top;
+      if (Math.hypot(dx, dy) > 1) {
+        stoneEl.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(1.06)`, offset: 0 },
+            { transform: `translate(${dx * 0.14}px, ${dy * 0.14}px) scale(1.08)`, offset: 0.72 },
+            { transform: 'translate(0px, 0px) scale(0.95)', offset: 0.88 },
+            { transform: 'translate(0px, 0px) scale(1)', offset: 1 }
+          ],
+          {
+            duration: 310,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+          }
+        );
+      }
+    }
+
+    spawnMuehleRipple(toIdx, colorVar, 180);
+  }
+
+  function animateMuehleFly(fromIdx, toIdx, stoneEl, player) {
+    if (prefersReducedMotion()) return;
+    const colorVar = player === 'X' ? 'var(--x-color)' : 'var(--o-color)';
+    const p1 = getMuehleSvgPoint(fromIdx);
+    const p2 = getMuehleSvgPoint(toIdx);
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+
+    // Dashed curved SVG flight path arc
+    if (els.muehleFxSvg) {
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2 - Math.max(42, dist * 0.32);
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', `M ${p1.x} ${p1.y} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${p2.x} ${p2.y}`);
+      path.setAttribute('class', 'muehle-fly-arc');
+      path.style.stroke = colorVar;
+      els.muehleFxSvg.appendChild(path);
+      setTimeout(() => path.remove(), 580);
+    }
+
+    // Parabolic high-arc leap via Web Animations API
+    const fromBtn = muehleNodeRefs[fromIdx];
+    const toBtn = muehleNodeRefs[toIdx];
+    if (stoneEl && fromBtn && toBtn && typeof stoneEl.animate === 'function') {
+      const rFrom = fromBtn.getBoundingClientRect();
+      const rTo = toBtn.getBoundingClientRect();
+      const dx = rFrom.left - rTo.left;
+      const dy = rFrom.top - rTo.top;
+      const arcLift = Math.max(32, Math.min(72, Math.hypot(dx, dy) * 0.34));
+      const frames = [];
+      const steps = 8;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const x = dx * (1 - t);
+        const lift = 4 * t * (1 - t) * arcLift;
+        const y = dy * (1 - t) - lift;
+        const scale = 1 + 4 * t * (1 - t) * 0.34;
+        frames.push({
+          transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`,
+          offset: t * 0.88
+        });
+      }
+      frames.push({ transform: 'translate(0px, 2px) scale(1.1, 0.9)', offset: 0.94 });
+      frames.push({ transform: 'translate(0px, 0px) scale(1)', offset: 1 });
+
+      stoneEl.animate(frames, {
+        duration: 450,
+        easing: 'cubic-bezier(0.25, 0.9, 0.32, 1)'
+      });
+    }
+
+    spawnMuehleRipple(toIdx, colorVar, 360);
+  }
+
+  function animateMuehleCapture(idx, removedPlayer) {
+    if (!els.muehleFxLayer || prefersReducedMotion()) return;
+    const { x, y } = getMuehleSvgPoint(idx);
+    const leftPct = `${(x / 360) * 100}%`;
+    const topPct = `${(y / 360) * 100}%`;
+    const colorVar = removedPlayer === 'X' ? 'var(--x-color)' : 'var(--o-color)';
+
+    // Spinning shrinking ghost stone
+    const ghost = document.createElement('span');
+    ghost.className = 'muehle-capture-ghost';
+    ghost.style.left = leftPct;
+    ghost.style.top = topPct;
+    ghost.style.setProperty('--fx-color', colorVar);
+    els.muehleFxLayer.appendChild(ghost);
+    setTimeout(() => ghost.remove(), 380);
+
+    // 8 radial burst particles
+    const particleCount = 8;
+    for (let k = 0; k < particleCount; k++) {
+      const angle = (Math.PI * 2 * k) / particleCount + (k % 2 === 0 ? 0.12 : -0.12);
+      const radius = 26 + (k % 3) * 8;
+      const p = document.createElement('span');
+      p.className = 'muehle-particle';
+      p.style.left = leftPct;
+      p.style.top = topPct;
+      p.style.setProperty('--fx-color', colorVar);
+      p.style.setProperty('--px', `${Math.round(Math.cos(angle) * radius)}px`);
+      p.style.setProperty('--py', `${Math.round(Math.sin(angle) * radius)}px`);
+      els.muehleFxLayer.appendChild(p);
+      setTimeout(() => p.remove(), 460);
+    }
+
+    spawnMuehleRipple(idx, colorVar, 0);
+  }
+
+  function renderMuehleMillBeams(millLines, celebrateNew) {
+    if (!els.muehleFxSvg) return;
+    // Remove previous persistent beams
+    els.muehleFxSvg.querySelectorAll('.muehle-mill-beam').forEach((el) => el.remove());
+
+    if (!millLines || millLines.length === 0) return;
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    for (const line of millLines) {
+      const p1 = getMuehleSvgPoint(line[0]);
+      const p3 = getMuehleSvgPoint(line[2]);
+      const len = Math.max(20, Math.hypot(p3.x - p1.x, p3.y - p1.y));
+      const beam = document.createElementNS(SVG_NS, 'line');
+      beam.setAttribute('x1', String(p1.x));
+      beam.setAttribute('y1', String(p1.y));
+      beam.setAttribute('x2', String(p3.x));
+      beam.setAttribute('y2', String(p3.y));
+      beam.setAttribute('class', 'muehle-mill-beam persistent');
+      beam.style.setProperty('--beam-len', String(Math.round(len)));
+      els.muehleFxSvg.appendChild(beam);
+
+      if (celebrateNew) {
+        line.forEach((pt, idx) => {
+          spawnMuehleRipple(pt, 'var(--win-color)', idx * 80);
+        });
+      }
+    }
+  }
+
+  function renderMuehleBoard(state, canAct) {
+    if (!MuehleEngine || muehleNodeRefs.length !== MuehleEngine.POINTS) return;
+
+    const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
+    const actor = state.currentPlayer;
+    const opp = MuehleEngine.otherPlayer(actor);
+    const phase = MuehleEngine.getPlayerPhase(state, actor);
+
+    // Trigger board intro draw animation on fresh round
+    const introKey = `${currentScreen}:${state.round}:${state.history.length === 0 ? 'fresh' : 'active'}`;
+    if (state.history.length === 0 && muehleIntroKey !== introKey) {
+      muehleIntroKey = introKey;
+      muehleSelectedNode = -1;
+      clearMuehleFx();
+      triggerMuehleBoardIntro();
+    } else if (state.history.length > 0) {
+      muehleIntroKey = `${currentScreen}:${state.round}:active`;
+    }
+
+    // Validate selection
+    if (
+      roundOver ||
+      !canAct ||
+      state.pendingCapture ||
+      phase === 'placing' ||
+      muehleSelectedNode < 0 ||
+      state.board[muehleSelectedNode] !== actor
+    ) {
+      muehleSelectedNode = -1;
+    }
+
+    const validTargets =
+      muehleSelectedNode >= 0
+        ? new Set(MuehleEngine.getDestinationsForStone(state, muehleSelectedNode))
+        : new Set();
+
+    const removableSet =
+      !roundOver && state.pendingCapture
+        ? new Set(MuehleEngine.getRemovableIndices(state.board, opp))
+        : new Set();
+
+    // Update Stone Trays & Phase HUD
+    const onBoardX = MuehleEngine.countStonesOnBoard(state.board, 'X');
+    const onBoardO = MuehleEngine.countStonesOnBoard(state.board, 'O');
+    const inPlacingX = state.inHand.X > 0;
+    const inPlacingO = state.inHand.O > 0;
+
+    if (els.muehleTrayLabelX) {
+      els.muehleTrayLabelX.textContent = inPlacingX ? 'Vorrat' : 'Steine';
+    }
+    if (els.muehleTrayLabelO) {
+      els.muehleTrayLabelO.textContent = inPlacingO ? 'Vorrat' : 'Steine';
+    }
+    if (els.muehleTrayCountX) {
+      els.muehleTrayCountX.textContent = String(inPlacingX ? state.inHand.X : onBoardX);
+    }
+    if (els.muehleTrayCountO) {
+      els.muehleTrayCountO.textContent = String(inPlacingO ? state.inHand.O : onBoardO);
+    }
+
+    const activeDotsX = inPlacingX ? state.inHand.X : onBoardX;
+    const activeDotsO = inPlacingO ? state.inHand.O : onBoardO;
+    muehleTrayDotRefs.X.forEach((dot, i) => {
+      const wasSpent = dot.classList.contains('spent');
+      const isSpent = i >= activeDotsX;
+      dot.classList.toggle('spent', isSpent);
+      dot.classList.toggle('spent-pop', !wasSpent && isSpent && state.history.length > 0);
+    });
+    muehleTrayDotRefs.O.forEach((dot, i) => {
+      const wasSpent = dot.classList.contains('spent');
+      const isSpent = i >= activeDotsO;
+      dot.classList.toggle('spent', isSpent);
+      dot.classList.toggle('spent-pop', !wasSpent && isSpent && state.history.length > 0);
+    });
+
+    if (els.muehlePhasePill) {
+      els.muehlePhasePill.classList.remove('phase-capture', 'phase-flying');
+      if (roundOver) {
+        els.muehlePhasePill.textContent = state.winner ? 'Beendet' : 'Remis';
+      } else if (state.pendingCapture) {
+        els.muehlePhasePill.textContent = 'Mühle!';
+        els.muehlePhasePill.classList.add('phase-capture');
+      } else if (phase === 'placing') {
+        els.muehlePhasePill.textContent = 'Setzphase';
+      } else if (phase === 'flying') {
+        els.muehlePhasePill.textContent = 'Sprungphase';
+        els.muehlePhasePill.classList.add('phase-flying');
+      } else {
+        els.muehlePhasePill.textContent = 'Zugphase';
+      }
+    }
+
+    if (!state.pendingCapture && els.muehleBanner && !els.muehleBanner.classList.contains('hidden')) {
+      if (muehleBannerTimer) {
+        clearTimeout(muehleBannerTimer);
+        muehleBannerTimer = null;
+      }
+      els.muehleBanner.classList.add('hidden');
+      els.muehleBanner.classList.remove('show');
+    }
+
+    // Highlight valid connecting edges from selected stone during moving phase
+    muehleEdgeHighlightRefs.forEach((hlEl, edgeKey) => {
+      let active = false;
+      if (muehleSelectedNode >= 0 && phase === 'moving') {
+        const [aStr, bStr] = edgeKey.split('-');
+        const a = Number(aStr);
+        const b = Number(bStr);
+        if (
+          (a === muehleSelectedNode && validTargets.has(b)) ||
+          (b === muehleSelectedNode && validTargets.has(a))
+        ) {
+          active = true;
+        }
+      }
+      hlEl.classList.toggle('active', active);
+      hlEl.classList.toggle('turn-x', active && actor === 'X');
+      hlEl.classList.toggle('turn-o', active && actor === 'O');
+    });
+
+    // Determine whether this render represents a brand-new move to animate
+    const lm = state.lastMove;
+    const moveAnimKey = lm
+      ? `${currentScreen}:${state.round}:${state.history.length}:${lm.type}:${lm.from ?? ''}:${lm.to ?? lm.index ?? ''}`
+      : '';
+    const isFreshMove = Boolean(moveAnimKey && moveAnimKey !== muehleLastAnimatedKey);
+    if (isFreshMove) {
+      muehleLastAnimatedKey = moveAnimKey;
+    } else if (!lm) {
+      muehleLastAnimatedKey = '';
+    }
+
+    // Collect all currently active mill nodes for subtle green ring indicator
+    const millPointSet = new Set();
+    for (const line of state.activeMillLines || []) {
+      for (const p of line) millPointSet.add(p);
+    }
+
+    let animatedMoveStoneEl = null;
+
+    for (let i = 0; i < MuehleEngine.POINTS; i++) {
+      const btn = muehleNodeRefs[i];
+      const value = state.board[i];
+      const existingValue = btn.dataset.value || '';
+
+      if (value && existingValue !== value) {
+        const isPlaceAnim = isFreshMove && lm && lm.type === 'place' && lm.to === i;
+        const stone = document.createElement('span');
+        stone.className = `muehle-stone ${value === 'X' ? 'x' : 'o'}${isPlaceAnim ? ' placing' : ''}`;
+        btn.innerHTML = '';
+        btn.appendChild(stone);
+        btn.dataset.value = value;
+        if (isFreshMove && lm && lm.type === 'move' && lm.to === i) {
+          animatedMoveStoneEl = stone;
+        }
+      } else if (!value && existingValue !== '') {
+        const dot = document.createElement('span');
+        dot.className = 'muehle-dot';
+        btn.innerHTML = '';
+        btn.appendChild(dot);
+        btn.dataset.value = '';
+      }
+
+      const canPlaceHere = !roundOver && canAct && !state.pendingCapture && phase === 'placing' && !value;
+      const canSelectHere =
+        !roundOver &&
+        canAct &&
+        !state.pendingCapture &&
+        phase !== 'placing' &&
+        value === actor &&
+        MuehleEngine.getDestinationsForStone(state, i).length > 0;
+      const isValidDest = !roundOver && canAct && validTargets.has(i);
+      const isRemovable = !roundOver && canAct && state.pendingCapture && removableSet.has(i);
+      const isProtectedOpp =
+        !roundOver && state.pendingCapture && value === opp && !removableSet.has(i);
+      const isLastTarget = Boolean(
+        lm && ((lm.type === 'place' && lm.to === i) || (lm.type === 'move' && lm.to === i))
+      );
+
+      btn.disabled = !(canPlaceHere || canSelectHere || isValidDest || isRemovable);
+      btn.classList.toggle('can-place', canPlaceHere);
+      btn.classList.toggle('selectable', canSelectHere);
+      btn.classList.toggle('selected', i === muehleSelectedNode);
+      btn.classList.toggle('valid-target', isValidDest);
+      btn.classList.toggle('removable', isRemovable);
+      btn.classList.toggle('protected', isProtectedOpp);
+      btn.classList.toggle('last-move', isLastTarget && !state.pendingCapture);
+      btn.classList.toggle('in-mill', Boolean(value && millPointSet.has(i)));
+      btn.classList.toggle('turn-x', actor === 'X');
+      btn.classList.toggle('turn-o', actor === 'O');
+
+      // Mill wave celebration stagger
+      const millOrder =
+        isFreshMove && lm && lm.formedMills && lm.formedMills.length > 0
+          ? lm.formedMills[0].indexOf(i)
+          : -1;
+      btn.classList.toggle('mill-celebrate', millOrder !== -1);
+      if (millOrder !== -1) {
+        btn.style.setProperty('--mill-delay', `${millOrder * 85}ms`);
+      } else {
+        btn.style.removeProperty('--mill-delay');
+      }
+    }
+
+    // Fire custom move animations on fresh move
+    if (isFreshMove && lm) {
+      const moverColor = lm.player === 'X' ? 'var(--x-color)' : 'var(--o-color)';
+      if (lm.type === 'place') {
+        spawnMuehleRipple(lm.to, moverColor, 80);
+      } else if (lm.type === 'move') {
+        if (lm.isFly) {
+          animateMuehleFly(lm.from, lm.to, animatedMoveStoneEl, lm.player);
+        } else {
+          animateMuehleSlide(lm.from, lm.to, animatedMoveStoneEl, lm.player);
+        }
+      } else if (lm.type === 'remove') {
+        animateMuehleCapture(lm.index, lm.removedPlayer);
+      }
+
+      if (lm.formedMills && lm.formedMills.length > 0) {
+        renderMuehleMillBeams(lm.formedMills, true);
+        showMuehleBanner(
+          lm.formedMills.length > 1 ? 'Doppelmühle! Stein entfernen' : 'Mühle! Stein entfernen'
+        );
+      } else {
+        renderMuehleMillBeams(state.activeMillLines, false);
+      }
+    } else {
+      renderMuehleMillBeams(state.activeMillLines, false);
+    }
+  }
+
   function renderBoard() {
     const state = getActiveState();
     const isOnline = currentScreen === 'online' && onlineSnapshot;
@@ -1073,6 +1808,8 @@
       renderUltimateBoard(state, canAct);
     } else if (state.variant === 'connect4') {
       renderConnect4Board(state, canAct);
+    } else if (state.variant === 'muehle') {
+      renderMuehleBoard(state, canAct);
     } else {
       renderClassicBoard(state, canAct);
     }
@@ -1080,10 +1817,25 @@
 
   function renderTurnBadge(cls, symbol, pulse = false) {
     const pulseCls = pulse ? ' pulse' : '';
-    if (isConnect4Active() && (symbol === 'X' || symbol === 'O')) {
+    if (isDiscGameActive() && (symbol === 'X' || symbol === 'O')) {
       return `<span class="turn-badge ${cls} disc-badge${pulseCls}" aria-hidden="true"></span>`;
     }
     return `<span class="turn-badge ${cls}${pulseCls}" aria-hidden="true">${symbol}</span>`;
+  }
+
+  function getMuehleActionPrompt(state, isYourTurn) {
+    if (!MuehleEngine || state.variant !== 'muehle') return '';
+    if (state.pendingCapture) {
+      return isYourTurn ? 'Mühle! Entferne einen Gegner-Stein' : 'Mühle! Wählt einen Stein...';
+    }
+    const phase = MuehleEngine.getPlayerPhase(state, state.currentPlayer);
+    if (phase === 'placing') {
+      return isYourTurn ? 'Setze einen Stein' : 'setzt einen Stein';
+    }
+    if (phase === 'flying') {
+      return isYourTurn ? 'Sprungphase: Springe frei' : 'darf frei springen';
+    }
+    return isYourTurn ? 'Ziehe einen Stein' : 'zieht einen Stein';
   }
 
   function renderStatusAndScores() {
@@ -1092,15 +1844,17 @@
     const isBot = currentScreen === 'bot';
     const isUltimate = state.variant === 'ultimate';
     const isC4 = state.variant === 'connect4';
+    const isMuehle = state.variant === 'muehle';
+    const isDisc = isC4 || isMuehle;
     const engine = getEngineForVariant(state.variant);
 
     const nameX = getPlayerName('X');
     const nameO = getPlayerName('O');
 
-    els.badgeX.textContent = isC4 ? '' : 'X';
-    els.badgeO.textContent = isC4 ? '' : 'O';
-    els.badgeX.classList.toggle('badge-disc', isC4);
-    els.badgeO.classList.toggle('badge-disc', isC4);
+    els.badgeX.textContent = isDisc ? '' : 'X';
+    els.badgeO.textContent = isDisc ? '' : 'O';
+    els.badgeX.classList.toggle('badge-disc', isDisc);
+    els.badgeO.classList.toggle('badge-disc', isDisc);
 
     els.labelX.textContent = nameX;
     els.labelO.textContent = nameO;
@@ -1129,7 +1883,9 @@
         return;
       }
       if (activeTurn === symbol) {
-        if (isBot) {
+        if (isMuehle && state.pendingCapture) {
+          chipEl.textContent = 'MÜHLE!';
+        } else if (isBot) {
           chipEl.textContent = symbol === getBotSymbol() ? 'ZIEHT...' : 'DU DRAN';
         } else if (isOnline) {
           chipEl.textContent = symbol === onlineSnapshot.mySymbol ? 'DU DRAN' : 'AM ZUG';
@@ -1150,6 +1906,7 @@
     els.classicBoardWrapper.setAttribute('data-active-turn', boardFrameState);
     els.ultimateBoardWrapper.setAttribute('data-active-turn', boardFrameState);
     els.connect4BoardWrapper.setAttribute('data-active-turn', boardFrameState);
+    els.muehleBoardWrapper.setAttribute('data-active-turn', boardFrameState);
 
     const target = engine.MATCH_TARGETS[state.mode];
     const modeLabel = target ? ` · Ziel: ${target} Siege` : '';
@@ -1168,6 +1925,13 @@
       els.ultimateTargetPill.classList.add('hidden');
     }
 
+    const winReasonSuffix =
+      state.winReason === 'blocked'
+        ? ' (Gegner blockiert)'
+        : state.winReason === 'stones'
+        ? ' (< 3 Steine beim Gegner)'
+        : '';
+
     if (state.matchWinner) {
       const champ = getPlayerName(state.matchWinner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
@@ -1178,11 +1942,17 @@
       const winnerName = getPlayerName(state.winner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
       els.statusBar.setAttribute('data-turn-state', 'win');
-      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${getSymbolLabel(state.winner)})</strong> gewinnt die Runde!</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${getSymbolLabel(state.winner)})</strong> gewinnt${winReasonSuffix}!</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (state.isDraw) {
+      const drawDesc =
+        state.drawReason === 'repetition'
+          ? '3× gleiche Stellung.'
+          : state.drawReason === 'no_capture'
+          ? '50 Züge ohne Schlagen.'
+          : 'Keiner gewinnt.';
       els.statusBar.setAttribute('data-turn-state', 'draw');
-      els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">=</span><span><strong>Unentschieden!</strong> Keiner gewinnt.</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">=</span><span><strong>Unentschieden!</strong> ${drawDesc}</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (isOnline) {
       const activeName = getPlayerName(state.currentPlayer);
@@ -1192,26 +1962,32 @@
         els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">…</span><span>${escapeHtml(onlineSnapshot.statusMessage)}</span>`;
       } else if (state.currentPlayer === onlineSnapshot.mySymbol) {
         els.statusBar.setAttribute('data-turn-state', cls);
-        els.statusText.innerHTML = `${renderTurnBadge(cls, onlineSnapshot.mySymbol, true)}<span><strong>Du bist dran!</strong></span>`;
+        const detail = isMuehle ? ` — ${getMuehleActionPrompt(state, true)}` : '';
+        els.statusText.innerHTML = `${renderTurnBadge(cls, onlineSnapshot.mySymbol, true)}<span><strong>Du bist dran!</strong>${detail}</span>`;
       } else {
         els.statusBar.setAttribute('data-turn-state', cls);
-        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(activeName)}</strong> ist dran...</span>`;
+        const detail = isMuehle ? ` — ${getMuehleActionPrompt(state, false)}` : ' ist dran...';
+        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(activeName)}</strong>${detail}</span>`;
       }
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (isBot) {
       const cls = state.currentPlayer === 'X' ? 'x' : 'o';
       els.statusBar.setAttribute('data-turn-state', cls);
       if (state.currentPlayer === getBotSymbol()) {
-        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(getBotLabel())}</strong> zieht...</span>`;
+        const botDetail =
+          isMuehle && state.pendingCapture ? ' entfernt einen Stein...' : ' zieht...';
+        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(getBotLabel())}</strong>${botDetail}</span>`;
       } else {
-        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>Du bist dran!</strong></span>`;
+        const detail = isMuehle ? ` — ${getMuehleActionPrompt(state, true)}` : '';
+        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>Du bist dran!</strong>${detail}</span>`;
       }
       els.nextRoundBtn.textContent = 'Runde neu starten';
     } else {
       const activeName = getPlayerName(state.currentPlayer);
       const cls = state.currentPlayer === 'X' ? 'x' : 'o';
       els.statusBar.setAttribute('data-turn-state', cls);
-      els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(activeName)}</strong> ist dran</span>`;
+      const detail = isMuehle ? ` — ${getMuehleActionPrompt(state, true)}` : ' ist dran';
+      els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(activeName)}</strong>${detail}</span>`;
       els.nextRoundBtn.textContent = 'Runde neu starten';
     }
 
@@ -1222,7 +1998,7 @@
     } else if (isBot) {
       const canUndoBot =
         !roundOver &&
-        (state.currentPlayer === getBotSymbol()
+        (state.currentPlayer === getBotSymbol() || (isMuehle && state.pendingCapture)
           ? state.history.length >= 1
           : state.history.length >= 2);
       els.undoBtn.disabled = !canUndoBot;
@@ -1242,6 +2018,10 @@
       els.keyboardHint.innerHTML = isOnline
         ? 'Spalte antippen oder <kbd>←</kbd><kbd>→</kbd> + <kbd>Enter</kbd> / <kbd>1</kbd>–<kbd>7</kbd>.'
         : 'Spalte antippen oder <kbd>←</kbd><kbd>→</kbd> + <kbd>Enter</kbd> / <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Strg+Z</kbd> rückgängig.';
+    } else if (isMuehle) {
+      els.keyboardHint.innerHTML = isOnline
+        ? '3 in einer Reihe = Mühle (Gegner-Stein entfernen). Bei 3 eigenen Steinen darfst du frei springen.'
+        : '3 in einer Reihe = Mühle (Gegner-Stein entfernen). Ab 3 Steinen frei springen. <kbd>Strg+Z</kbd> rückgängig.';
     } else {
       els.keyboardHint.innerHTML =
         'Tipp: Du kannst auch die Tasten <kbd>1</kbd>–<kbd>9</kbd> für die Felder und <kbd>Leertaste</kbd> für die nächste Runde nutzen.';
@@ -1262,7 +2042,14 @@
 
     const scheduledRound = localState.round;
     const scheduledPly = localState.history.length;
-    const delayMs = localState.variant === 'classic' || !localState.variant ? 380 : 320;
+    const delayMs =
+      localState.variant === 'muehle' && localState.pendingCapture
+        ? 620
+        : localState.variant === 'muehle'
+        ? 440
+        : localState.variant === 'classic' || !localState.variant
+        ? 380
+        : 320;
 
     botMoveTimeout = setTimeout(() => {
       botMoveTimeout = null;
@@ -1280,12 +2067,16 @@
           ? UltimateEngine.makeMove(localState, move.boardIndex, move.cellIndex)
           : localState.variant === 'connect4'
           ? Connect4Engine.makeMove(localState, move)
+          : localState.variant === 'muehle'
+          ? MuehleEngine.makeMove(localState, move)
           : ClassicEngine.makeMove(localState, move);
 
       if (!result.ok) return;
       localState = result.state;
       if (localState.variant === 'connect4') {
         playConnect4MoveSound(localState, movingSymbol);
+      } else if (localState.variant === 'muehle') {
+        playMuehleMoveSound(localState, movingSymbol);
       } else if (localState.winner) {
         playTone('win');
       } else if (localState.isDraw) {
@@ -1417,6 +2208,9 @@
   function renderTheme() {
     const isDark = prefs.theme !== 'light';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    if (els.themeColorMeta) {
+      els.themeColorMeta.setAttribute('content', isDark ? '#161514' : '#f6f4ef');
+    }
     els.themeToggleBtn.setAttribute('aria-pressed', String(isDark));
     els.themeIconSun.classList.toggle('hidden', !isDark);
     els.themeIconMoon.classList.toggle('hidden', isDark);
@@ -1453,6 +2247,10 @@
       const lm = state.lastMove;
       return `${state.round}:${state.history.length}:${lm ? lm.index : ''}:${state.winReason || ''}`;
     }
+    if (state.variant === 'muehle') {
+      const lm = state.lastMove;
+      return `${state.round}:${state.history.length}:${lm ? `${lm.type}-${lm.from ?? ''}-${lm.to ?? lm.index ?? ''}` : ''}:${state.winReason || ''}`;
+    }
     return `${state.round}:${state.history.join(',')}:${state.winReason || ''}`;
   }
 
@@ -1465,7 +2263,12 @@
 
     if (snap.phase === 'connected' && currentScreen === 'lobby') {
       prevOnlineMoveKey = nextKey;
-      prefs.game = nextState.variant === 'connect4' ? 'connect4' : 'tictactoe';
+      prefs.game =
+        nextState.variant === 'connect4'
+          ? 'connect4'
+          : nextState.variant === 'muehle'
+          ? 'muehle'
+          : 'tictactoe';
       currentScreen = 'online';
     } else if (snap.phase === 'error' && currentScreen === 'lobby') {
       cleanupOnlineSession();
@@ -1475,7 +2278,11 @@
         playTone('timeout');
       } else if (nextState.history.length > 0) {
         let mover = null;
-        if (nextState.variant === 'ultimate' || nextState.variant === 'connect4') {
+        if (
+          nextState.variant === 'ultimate' ||
+          nextState.variant === 'connect4' ||
+          nextState.variant === 'muehle'
+        ) {
           mover = nextState.lastMove ? nextState.lastMove.player : null;
         } else {
           const lastIdx = nextState.history[nextState.history.length - 1];
@@ -1484,6 +2291,10 @@
         if (nextState.variant === 'connect4' && mover) {
           if (mover !== snap.mySymbol) {
             playConnect4MoveSound(nextState, mover);
+          }
+        } else if (nextState.variant === 'muehle' && mover) {
+          if (mover !== snap.mySymbol) {
+            playMuehleMoveSound(nextState, mover);
           }
         } else if (nextState.winner) {
           playTone('win');
@@ -1756,7 +2567,7 @@
     cleanupOnlineSession();
     const myName = (els.onlineNameInput.value || '').trim() || 'Spieler 1';
     prefs.onlineName = myName;
-    if (prefs.game !== 'connect4') {
+    if (prefs.game === 'tictactoe') {
       prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
     }
     prefs.turnTimeLimitSec = Number(els.onlineTurnTimerSelect.value);
@@ -1765,7 +2576,7 @@
 
     onlineSession = Online.createOnlineSession({
       role: 'host',
-      variant: prefs.game === 'connect4' ? 'connect4' : prefs.variant,
+      variant: getEffectiveVariant(),
       playerName: myName,
       mode: els.onlineMatchModeSelect.value,
       starterMode: prefs.starterMode,
@@ -1815,7 +2626,13 @@
     }
 
     if (currentScreen !== 'local' && currentScreen !== 'bot') return;
-    if (localState.variant === 'ultimate' || localState.variant === 'connect4') return;
+    if (
+      localState.variant === 'ultimate' ||
+      localState.variant === 'connect4' ||
+      localState.variant === 'muehle'
+    ) {
+      return;
+    }
     if (currentScreen === 'bot' && localState.currentPlayer === getBotSymbol()) return;
 
     const movingPlayer = localState.currentPlayer;
@@ -1856,6 +2673,70 @@
     render();
   }
 
+  function handleMuehleNodeClick(index) {
+    if (!MuehleEngine) return;
+    const isOnline = currentScreen === 'online' && onlineSession && onlineSnapshot;
+    const state = getActiveState();
+    if (!state || state.variant !== 'muehle') return;
+    if (state.winner || state.isDraw || state.matchWinner) return;
+
+    if (isOnline) {
+      if (onlineSnapshot.phase !== 'connected' || state.currentPlayer !== onlineSnapshot.mySymbol) {
+        return;
+      }
+    } else if (currentScreen === 'bot') {
+      if (state.currentPlayer === getBotSymbol()) return;
+    } else if (currentScreen !== 'local') {
+      return;
+    }
+
+    const actor = state.currentPlayer;
+    const phase = MuehleEngine.getPlayerPhase(state, actor);
+    let move = null;
+
+    if (state.pendingCapture) {
+      move = { type: 'remove', index };
+    } else if (phase === 'placing') {
+      if (state.board[index] !== null) return;
+      move = { type: 'place', to: index };
+    } else {
+      // Moving or Flying phase: select own stone or move selected stone to target
+      if (state.board[index] === actor) {
+        if (muehleSelectedNode === index) {
+          muehleSelectedNode = -1;
+        } else if (MuehleEngine.getDestinationsForStone(state, index).length > 0) {
+          muehleSelectedNode = index;
+        }
+        renderBoard();
+        return;
+      }
+      if (muehleSelectedNode >= 0 && state.board[index] === null) {
+        const dests = MuehleEngine.getDestinationsForStone(state, muehleSelectedNode);
+        if (dests.includes(index)) {
+          move = { type: 'move', from: muehleSelectedNode, to: index };
+        }
+      }
+    }
+
+    if (!move) return;
+
+    if (isOnline) {
+      const res = onlineSession.sendMove(move);
+      if (!res.ok) return;
+      muehleSelectedNode = -1;
+      playMuehleMoveSound(res.state, actor);
+      return;
+    }
+
+    const result = MuehleEngine.makeMove(localState, move);
+    if (!result.ok) return;
+
+    muehleSelectedNode = -1;
+    localState = result.state;
+    playMuehleMoveSound(localState, actor);
+    render();
+  }
+
   function handleUltimateCellClick(boardIndex, cellIndex) {
     if (currentScreen === 'online' && onlineSession) {
       const movingSymbol = onlineSnapshot.mySymbol;
@@ -1890,10 +2771,54 @@
   function performUndo() {
     if (currentScreen !== 'local' && currentScreen !== 'bot') return;
     const engine = getEngineForVariant(localState.variant);
+    muehleSelectedNode = -1;
+    if (localState.variant === 'muehle') {
+      clearMuehleFx();
+    }
 
     if (currentScreen === 'bot') {
       cancelPendingBotMove();
-      const isBotsTurnNow = localState.currentPlayer === getBotSymbol();
+      const botSym = getBotSymbol();
+      if (localState.variant === 'muehle') {
+        // Undo step by step until it's the human's turn again
+        let st = localState;
+        let changed = false;
+        if (st.currentPlayer !== botSym && st.pendingCapture) {
+          const r = engine.undoMove(st);
+          if (r.ok) {
+            st = r.state;
+            changed = true;
+          }
+        } else {
+          // Undo any bot moves first, then undo 1 human move
+          let guard = 0;
+          while (guard++ < 4 && st.history.length > 0 && st.currentPlayer === botSym) {
+            const r = engine.undoMove(st);
+            if (!r.ok) break;
+            st = r.state;
+            changed = true;
+          }
+          if (!changed) {
+            // Currently human's normal turn: pop bot's last turn(s) + human's previous move
+            while (guard++ < 6 && st.history.length > 0) {
+              const prevEntry = st.history[st.history.length - 1];
+              const r = engine.undoMove(st);
+              if (!r.ok) break;
+              st = r.state;
+              changed = true;
+              if (prevEntry.player !== botSym && !st.pendingCapture) break;
+            }
+          }
+        }
+        if (changed) {
+          localState = st;
+          muehleLastAnimatedKey = '';
+          render();
+        }
+        return;
+      }
+
+      const isBotsTurnNow = localState.currentPlayer === botSym;
       if (isBotsTurnNow) {
         const r1 = engine.undoMove(localState);
         if (r1.ok) {
@@ -1916,6 +2841,7 @@
     const res = engine.undoMove(localState);
     if (res.ok) {
       localState = res.state;
+      if (localState.variant === 'muehle') muehleLastAnimatedKey = '';
       render();
     }
   }
@@ -1972,6 +2898,14 @@
       savePrefs();
       setScreen('menu');
     });
+
+    if (els.chooseGameMuehleBtn) {
+      els.chooseGameMuehleBtn.addEventListener('click', () => {
+        prefs.game = 'muehle';
+        savePrefs();
+        setScreen('menu');
+      });
+    }
 
     els.variantClassicBtn.addEventListener('click', () => setVariant('classic'));
     els.variantUltimateBtn.addEventListener('click', () => setVariant('ultimate'));
@@ -2220,6 +3154,14 @@
       updateConnect4Hover(state, false);
     });
 
+    if (els.muehleNodes) {
+      els.muehleNodes.addEventListener('click', (e) => {
+        const btn = e.target.closest('.muehle-node');
+        if (!btn || btn.disabled) return;
+        handleMuehleNodeClick(Number(btn.dataset.index));
+      });
+    }
+
     els.undoBtn.addEventListener('click', () => {
       cancelPendingC4Audio();
       performUndo();
@@ -2227,6 +3169,9 @@
 
     els.nextRoundBtn.addEventListener('click', () => {
       cancelPendingC4Audio();
+      muehleSelectedNode = -1;
+      muehleLastAnimatedKey = '';
+      clearMuehleFx();
       if (currentScreen === 'online' && onlineSession) {
         onlineSession.sendNextRound();
         return;
@@ -2242,6 +3187,10 @@
 
     els.resetMatchBtn.addEventListener('click', () => {
       cancelPendingC4Audio();
+      muehleSelectedNode = -1;
+      muehleLastAnimatedKey = '';
+      muehleIntroKey = '';
+      clearMuehleFx();
       if (currentScreen === 'online' && onlineSession) {
         resetTurnTimerKey();
         onlineSession.sendResetMatch();
@@ -2335,6 +3284,10 @@
       if (e.key === 'Escape') {
         closeQrShareModal();
         closeQrScanner();
+        if (muehleSelectedNode >= 0) {
+          muehleSelectedNode = -1;
+          if (isMuehleActive()) renderBoard();
+        }
         return;
       }
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
@@ -2373,11 +3326,20 @@
           handleConnect4ColClick(c4HoverCol);
           return;
         }
-      } else if (state.variant !== 'ultimate' && state.variant !== 'connect4' && e.key >= '1' && e.key <= '9') {
+      } else if (
+        state.variant !== 'ultimate' &&
+        state.variant !== 'connect4' &&
+        state.variant !== 'muehle' &&
+        e.key >= '1' &&
+        e.key <= '9'
+      ) {
         handleClassicCellClick(Number(e.key) - 1);
       } else if (e.code === 'Space' && roundOver) {
         e.preventDefault();
         cancelPendingC4Audio();
+        muehleSelectedNode = -1;
+        muehleLastAnimatedKey = '';
+        clearMuehleFx();
         if (currentScreen === 'online' && onlineSession) {
           onlineSession.sendNextRound();
         } else {
@@ -2428,6 +3390,7 @@
 
   buildUltimateBoardDom();
   buildConnect4BoardDom();
+  buildMuehleBoardDom();
   bindEvents();
   checkInviteParam();
   render();
