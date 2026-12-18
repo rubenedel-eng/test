@@ -3,16 +3,18 @@
     module.exports = factory(
       require('./game.js'),
       require('./ultimate.js'),
+      require('./connect4.js'),
       require('./mqtt-ws.js')
     );
   } else {
     root.TicTacToeOnline = factory(
       root.TicTacToeEngine,
       root.UltimateTicTacToeEngine,
+      root.Connect4Engine,
       root.MqttWsClient
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Engine, UltimateEngine, MqttWs) {
+})(typeof self !== 'undefined' ? self : this, function (Engine, UltimateEngine, Connect4Engine, MqttWs) {
   const DEFAULT_BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt'
@@ -20,8 +22,14 @@
   const TOPIC_PREFIX = 'ttt-rubenedel-v1/';
   const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+  function getEngineForVariant(variant) {
+    if (variant === 'ultimate' && UltimateEngine) return UltimateEngine;
+    if (variant === 'connect4' && Connect4Engine) return Connect4Engine;
+    return Engine;
+  }
+
   function getEngineForState(state) {
-    return state && state.variant === 'ultimate' && UltimateEngine ? UltimateEngine : Engine;
+    return getEngineForVariant(state && state.variant);
   }
 
   function generateRoomCode(length = 6) {
@@ -41,7 +49,12 @@
 
   function createOnlineSession(options = {}) {
     const role = options.role === 'guest' ? 'guest' : 'host';
-    const variant = options.variant === 'ultimate' ? 'ultimate' : 'classic';
+    const variant =
+      options.variant === 'ultimate'
+        ? 'ultimate'
+        : options.variant === 'connect4'
+        ? 'connect4'
+        : 'classic';
     const mySymbol = role === 'host' ? 'X' : 'O';
     const opponentSymbol = role === 'host' ? 'O' : 'X';
     const roomCode =
@@ -64,7 +77,7 @@
     let guestName = role === 'guest' ? myName : 'Gast';
     let guestId = null;
 
-    const initialEngine = variant === 'ultimate' && UltimateEngine ? UltimateEngine : Engine;
+    const initialEngine = getEngineForVariant(variant);
     let state = initialEngine.createGameState({
       mode: options.mode || 'free',
       starterMode: options.starterMode,

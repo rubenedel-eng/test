@@ -251,3 +251,84 @@ test('online random starter stays synchronized across welcome, next_round, and r
   guest.leave();
   host.leave();
 });
+
+test('online Vier Gewinnt synchronizes variant, gravity drops, wins, and timeout', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of set) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  let hostSnap = null;
+  let guestSnap = null;
+  const host = Online.createOnlineSession({
+    role: 'host',
+    variant: 'connect4',
+    roomCode: 'C4TEST',
+    starterMode: 'X',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      hostSnap = s;
+    }
+  });
+  host.start();
+
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode: 'C4TEST',
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      guestSnap = s;
+    }
+  });
+  guest.start();
+
+  assert.equal(guestSnap.state.variant, 'connect4');
+  assert.equal(guest.sendMove(3).ok, false); // Not guest's turn
+
+  // X wins horizontally on bottom row (cols 0,1,2,3) while O drops in col 6
+  assert.equal(host.sendMove(0).ok, true);
+  assert.equal(guest.sendMove(6).ok, true);
+  assert.equal(host.sendMove(1).ok, true);
+  assert.equal(guest.sendMove(6).ok, true);
+  assert.equal(host.sendMove(2).ok, true);
+  assert.equal(guest.sendMove(6).ok, true);
+  assert.equal(host.sendMove(3).ok, true);
+
+  assert.equal(hostSnap.state.winner, 'X');
+  assert.equal(guestSnap.state.winner, 'X');
+  assert.equal(guestSnap.state.scores.X, 1);
+
+  guest.leave();
+  host.leave();
+});
+

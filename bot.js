@@ -1,10 +1,18 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./game.js'), require('./ultimate.js'));
+    module.exports = factory(
+      require('./game.js'),
+      require('./ultimate.js'),
+      require('./connect4.js')
+    );
   } else {
-    root.TicTacToeBot = factory(root.TicTacToeEngine, root.UltimateTicTacToeEngine);
+    root.TicTacToeBot = factory(
+      root.TicTacToeEngine,
+      root.UltimateTicTacToeEngine,
+      root.Connect4Engine
+    );
   }
-})(typeof self !== 'undefined' ? self : this, function (ClassicEngine, UltimateEngine) {
+})(typeof self !== 'undefined' ? self : this, function (ClassicEngine, UltimateEngine, Connect4Engine) {
   const DIFFICULTIES = ['easy', 'medium', 'hard'];
   const WINNING_LINES = [
     [0, 1, 2],
@@ -407,10 +415,250 @@
     return pickRandom(tied).move;
   }
 
+  // ==================== CONNECT 4 (7x6) BOT ====================
+
+  const C4_COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
+
+  function getConnect4LegalCols(board) {
+    const cols = [];
+    for (const col of C4_COL_ORDER) {
+      if (Connect4Engine && Connect4Engine.getDropRow(board, col) !== -1) {
+        cols.push(col);
+      }
+    }
+    return cols;
+  }
+
+  function findConnect4ImmediateWin(board, symbol) {
+    if (!Connect4Engine) return null;
+    for (const col of C4_COL_ORDER) {
+      const row = Connect4Engine.getDropRow(board, col);
+      if (row === -1) continue;
+      const idx = Connect4Engine.toIndex(row, col);
+      board[idx] = symbol;
+      const ev = Connect4Engine.evaluateBoard(board);
+      board[idx] = null;
+      if (ev.winner === symbol) return col;
+    }
+    return null;
+  }
+
+  function scoreC4Window(a, b, c, d, botSymbol, oppSymbol) {
+    let botC = 0;
+    let oppC = 0;
+    if (a === botSymbol) botC++;
+    else if (a === oppSymbol) oppC++;
+    if (b === botSymbol) botC++;
+    else if (b === oppSymbol) oppC++;
+    if (c === botSymbol) botC++;
+    else if (c === oppSymbol) oppC++;
+    if (d === botSymbol) botC++;
+    else if (d === oppSymbol) oppC++;
+
+    if (botC > 0 && oppC > 0) return 0;
+    if (botC === 4) return 100000;
+    if (oppC === 4) return -100000;
+    if (botC === 3) return 12;
+    if (oppC === 3) return -14;
+    if (botC === 2) return 3;
+    if (oppC === 2) return -3;
+    return 0;
+  }
+
+  function evaluateConnect4Board(board, botSymbol) {
+    const oppSymbol = botSymbol === 'X' ? 'O' : 'X';
+    const ROWS = Connect4Engine.ROWS;
+    const COLS = Connect4Engine.COLS;
+    let score = 0;
+
+    // Favor center and inner columns for stronger multi-directional threats
+    for (let r = 0; r < ROWS; r++) {
+      const center = board[r * COLS + 3];
+      if (center === botSymbol) score += 6;
+      else if (center === oppSymbol) score -= 6;
+      for (const c of [2, 4]) {
+        const v = board[r * COLS + c];
+        if (v === botSymbol) score += 2.5;
+        else if (v === oppSymbol) score -= 2.5;
+      }
+    }
+
+    // Horizontal windows
+    for (let r = 0; r < ROWS; r++) {
+      const base = r * COLS;
+      for (let c = 0; c <= COLS - 4; c++) {
+        score += scoreC4Window(
+          board[base + c],
+          board[base + c + 1],
+          board[base + c + 2],
+          board[base + c + 3],
+          botSymbol,
+          oppSymbol
+        );
+      }
+    }
+
+    // Vertical windows
+    for (let c = 0; c < COLS; c++) {
+      for (let r = 0; r <= ROWS - 4; r++) {
+        score += scoreC4Window(
+          board[r * COLS + c],
+          board[(r + 1) * COLS + c],
+          board[(r + 2) * COLS + c],
+          board[(r + 3) * COLS + c],
+          botSymbol,
+          oppSymbol
+        );
+      }
+    }
+
+    // Diagonal down-right (\)
+    for (let r = 0; r <= ROWS - 4; r++) {
+      for (let c = 0; c <= COLS - 4; c++) {
+        score += scoreC4Window(
+          board[r * COLS + c],
+          board[(r + 1) * COLS + (c + 1)],
+          board[(r + 2) * COLS + (c + 2)],
+          board[(r + 3) * COLS + (c + 3)],
+          botSymbol,
+          oppSymbol
+        );
+      }
+    }
+
+    // Diagonal up-right (/)
+    for (let r = 3; r < ROWS; r++) {
+      for (let c = 0; c <= COLS - 4; c++) {
+        score += scoreC4Window(
+          board[r * COLS + c],
+          board[(r - 1) * COLS + (c + 1)],
+          board[(r - 2) * COLS + (c + 2)],
+          board[(r - 3) * COLS + (c + 3)],
+          botSymbol,
+          oppSymbol
+        );
+      }
+    }
+
+    return score;
+  }
+
+  function connect4AlphaBeta(board, current, botSymbol, depth, alpha, beta, ctx) {
+    const ev = Connect4Engine.evaluateBoard(board);
+    if (ev.winner === botSymbol) return 100000 + depth * 100;
+    if (ev.winner && ev.winner !== botSymbol) return -100000 - depth * 100;
+    if (ev.isDraw) return 0;
+    if (depth === 0 || Date.now() >= ctx.deadline) {
+      return evaluateConnect4Board(board, botSymbol);
+    }
+
+    const legal = getConnect4LegalCols(board);
+    if (legal.length === 0) return 0;
+
+    const maximizing = current === botSymbol;
+    const next = current === 'X' ? 'O' : 'X';
+    let best = maximizing ? -Infinity : Infinity;
+
+    for (const col of legal) {
+      if (Date.now() >= ctx.deadline) break;
+      const row = Connect4Engine.getDropRow(board, col);
+      const idx = Connect4Engine.toIndex(row, col);
+      board[idx] = current;
+      const val = connect4AlphaBeta(board, next, botSymbol, depth - 1, alpha, beta, ctx);
+      board[idx] = null;
+
+      if (maximizing) {
+        if (val > best) best = val;
+        if (best > alpha) alpha = best;
+      } else {
+        if (val < best) best = val;
+        if (best < beta) beta = best;
+      }
+      if (beta <= alpha) break;
+    }
+
+    return best === Infinity || best === -Infinity
+      ? evaluateConnect4Board(board, botSymbol)
+      : best;
+  }
+
+  function chooseConnect4Move(state, difficulty = 'medium') {
+    if (!Connect4Engine || !state || state.winner || state.isDraw || state.matchWinner) {
+      return null;
+    }
+    const diff = normalizeDifficulty(difficulty);
+    const boardCopy = state.board.slice();
+    const legal = getConnect4LegalCols(boardCopy);
+    if (legal.length === 0) return null;
+
+    const botSymbol = state.currentPlayer;
+    const oppSymbol = botSymbol === 'X' ? 'O' : 'X';
+
+    if (diff === 'easy') {
+      const winCol = findConnect4ImmediateWin(boardCopy, botSymbol);
+      if (winCol !== null && Math.random() < 0.35) return winCol;
+      const blockCol = findConnect4ImmediateWin(boardCopy, oppSymbol);
+      if (blockCol !== null && Math.random() < 0.25) return blockCol;
+      return pickRandom(legal);
+    }
+
+    const winCol = findConnect4ImmediateWin(boardCopy, botSymbol);
+    if (winCol !== null) return winCol;
+    const blockCol = findConnect4ImmediateWin(boardCopy, oppSymbol);
+    if (blockCol !== null) return blockCol;
+
+    if (diff === 'medium' && Math.random() < 0.2) {
+      return pickRandom(legal);
+    }
+
+    if (state.history.length === 0 && diff === 'hard') {
+      return 3;
+    }
+
+    const searchDepth = diff === 'hard' ? 5 : 3;
+    const budgetMs = diff === 'hard' ? 220 : 80;
+    const ctx = { deadline: Date.now() + budgetMs };
+    const scored = [];
+
+    for (const col of legal) {
+      const row = Connect4Engine.getDropRow(boardCopy, col);
+      const idx = Connect4Engine.toIndex(row, col);
+      boardCopy[idx] = botSymbol;
+      const val = connect4AlphaBeta(
+        boardCopy,
+        oppSymbol,
+        botSymbol,
+        searchDepth - 1,
+        -Infinity,
+        Infinity,
+        ctx
+      );
+      boardCopy[idx] = null;
+      scored.push({ col, val });
+      if (Date.now() >= ctx.deadline) break;
+    }
+
+    if (scored.length === 0) return legal[0];
+    scored.sort((a, b) => b.val - a.val);
+
+    if (diff === 'medium' && scored.length >= 2) {
+      const top = scored[0].val;
+      const near = scored.filter((s) => s.val >= top - 12).slice(0, 3);
+      return pickRandom(near).col;
+    }
+
+    const bestVal = scored[0].val;
+    const tied = scored.filter((s) => s.val >= bestVal - 0.5);
+    return pickRandom(tied).col;
+  }
+
   function chooseMove(state, difficulty = 'medium') {
     if (!state || state.winner || state.isDraw || state.matchWinner) return null;
     if (state.variant === 'ultimate') {
       return chooseUltimateMove(state, difficulty);
+    }
+    if (state.variant === 'connect4') {
+      return chooseConnect4Move(state, difficulty);
     }
     return chooseClassicMove(state, difficulty);
   }
@@ -419,7 +667,9 @@
     DIFFICULTIES,
     chooseClassicMove,
     chooseUltimateMove,
+    chooseConnect4Move,
     chooseMove,
-    evaluateUltimateState
+    evaluateUltimateState,
+    evaluateConnect4Board
   };
 });

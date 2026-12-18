@@ -1,6 +1,7 @@
 (function () {
   const ClassicEngine = window.TicTacToeEngine;
   const UltimateEngine = window.UltimateTicTacToeEngine;
+  const Connect4Engine = window.Connect4Engine;
   const Bot = window.TicTacToeBot;
   const Online = window.TicTacToeOnline;
   const QR = window.TicTacToeQR;
@@ -9,15 +10,18 @@
   const BOT_DIFF_META = {
     easy: {
       label: 'Leicht',
-      hint: 'Leicht: Spielt entspannt und macht Fehler — ideal zum Ausprobieren.'
+      hint: 'Leicht: Spielt entspannt und macht Fehler — ideal zum Ausprobieren.',
+      c4Hint: 'Leicht: Lässt Steine locker fallen und übersieht manchmal Vierer.'
     },
     medium: {
       label: 'Mittel',
-      hint: 'Mittel: Blockt Gefahren und spielt solide Taktik, bleibt aber schlagbar.'
+      hint: 'Mittel: Blockt Gefahren und spielt solide Taktik, bleibt aber schlagbar.',
+      c4Hint: 'Mittel: Blockt direkte Vierer und baut solide Reihen auf.'
     },
     hard: {
       label: 'Schwer',
-      hint: 'Schwer: Unschlagbar im 3×3 und starke Alpha-Beta-KI im Ultimate-Modus.'
+      hint: 'Schwer: Unschlagbar im 3×3 und starke Alpha-Beta-KI im Ultimate-Modus.',
+      c4Hint: 'Schwer: Starke Alpha-Beta-KI mit Vorausplanung über mehrere Züge.'
     }
   };
 
@@ -47,6 +51,7 @@
   const els = {
     appShell: document.getElementById('appShell'),
     backToMenuBtn: document.getElementById('backToMenuBtn'),
+    headerTitle: document.getElementById('headerTitle'),
     headerSubtitle: document.getElementById('headerSubtitle'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
     themeIconSun: document.getElementById('themeIconSun'),
@@ -56,15 +61,26 @@
     soundIconOff: document.getElementById('soundIconOff'),
     settingsToggleBtn: document.getElementById('settingsToggleBtn'),
 
+    gameSelectView: document.getElementById('gameSelectView'),
+    chooseGameTttBtn: document.getElementById('chooseGameTttBtn'),
+    chooseGameC4Btn: document.getElementById('chooseGameC4Btn'),
+
     startMenuView: document.getElementById('startMenuView'),
+    menuMarksTtt: document.getElementById('menuMarksTtt'),
+    menuMarksC4: document.getElementById('menuMarksC4'),
+    menuHeroTitle: document.getElementById('menuHeroTitle'),
+    menuHeroDesc: document.getElementById('menuHeroDesc'),
+    variantCard: document.getElementById('variantCard'),
     variantClassicBtn: document.getElementById('variantClassicBtn'),
     variantUltimateBtn: document.getElementById('variantUltimateBtn'),
     variantHint: document.getElementById('variantHint'),
     chooseBotBtn: document.getElementById('chooseBotBtn'),
+    chooseBotDesc: document.getElementById('chooseBotDesc'),
     chooseLocalBtn: document.getElementById('chooseLocalBtn'),
     chooseOnlineBtn: document.getElementById('chooseOnlineBtn'),
 
     botSetupView: document.getElementById('botSetupView'),
+    botVariantField: document.getElementById('botVariantField'),
     botVariantClassicBtn: document.getElementById('botVariantClassicBtn'),
     botVariantUltimateBtn: document.getElementById('botVariantUltimateBtn'),
     botPlayerNameInput: document.getElementById('botPlayerNameInput'),
@@ -75,6 +91,8 @@
     botSymbolXBtn: document.getElementById('botSymbolXBtn'),
     botSymbolOBtn: document.getElementById('botSymbolOBtn'),
     botSymbolRandomBtn: document.getElementById('botSymbolRandomBtn'),
+    botBadgeX: document.getElementById('botBadgeX'),
+    botBadgeO: document.getElementById('botBadgeO'),
     botSymbolHint: document.getElementById('botSymbolHint'),
     botMatchModeSelect: document.getElementById('botMatchModeSelect'),
     botTurnTimerSelect: document.getElementById('botTurnTimerSelect'),
@@ -83,7 +101,10 @@
     onlineLobbyView: document.getElementById('onlineLobbyView'),
     onlineNameInput: document.getElementById('onlineNameInput'),
     lobbySetupPanels: document.getElementById('lobbySetupPanels'),
+    onlineVariantField: document.getElementById('onlineVariantField'),
     onlineVariantSelect: document.getElementById('onlineVariantSelect'),
+    onlineHostRolePill: document.getElementById('onlineHostRolePill'),
+    onlineGuestRolePill: document.getElementById('onlineGuestRolePill'),
     onlineMatchModeSelect: document.getElementById('onlineMatchModeSelect'),
     onlineTurnTimerSelect: document.getElementById('onlineTurnTimerSelect'),
     onlineStarterModeSelect: document.getElementById('onlineStarterModeSelect'),
@@ -129,6 +150,7 @@
     playerONameInput: document.getElementById('playerONameInput'),
     botDifficultyField: document.getElementById('botDifficultyField'),
     botDifficultySelect: document.getElementById('botDifficultySelect'),
+    localVariantField: document.getElementById('localVariantField'),
     localVariantSelect: document.getElementById('localVariantSelect'),
     matchModeSelect: document.getElementById('matchModeSelect'),
     turnTimerSelect: document.getElementById('turnTimerSelect'),
@@ -148,6 +170,10 @@
     ultimateWinLine: document.getElementById('ultimateWinLine'),
     ultimateTargetPill: document.getElementById('ultimateTargetPill'),
 
+    connect4BoardWrapper: document.getElementById('connect4BoardWrapper'),
+    connect4ColBar: document.getElementById('connect4ColBar'),
+    connect4Board: document.getElementById('connect4Board'),
+
     turnTimerPill: document.getElementById('turnTimerPill'),
     turnTimerText: document.getElementById('turnTimerText'),
     turnTimerTrack: document.getElementById('turnTimerTrack'),
@@ -158,6 +184,8 @@
     roundMeta: document.getElementById('roundMeta'),
     cardX: document.getElementById('cardX'),
     cardO: document.getElementById('cardO'),
+    badgeX: document.getElementById('badgeX'),
+    badgeO: document.getElementById('badgeO'),
     turnChipX: document.getElementById('turnChipX'),
     turnChipO: document.getElementById('turnChipO'),
     labelX: document.getElementById('labelX'),
@@ -173,9 +201,12 @@
   };
 
   let microBoardRefs = [];
+  let c4CellRefs = [];
+  let c4ColIndicators = [];
+  let c4HoverCol = -1;
   let prefs = loadPrefs();
   let activeBotHumanSymbol = prefs.botHumanSymbol === 'O' ? 'O' : 'X';
-  let currentScreen = 'menu'; // 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
+  let currentScreen = 'game_select'; // 'game_select' | 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
   let localState = createLocalState(prefs.variant);
   let onlineSession = null;
   let onlineSnapshot = null;
@@ -198,6 +229,7 @@
       botDifficulty: 'medium',
       botHumanSymbol: 'X',
       starterMode: 'X',
+      game: 'tictactoe',
       variant: 'classic',
       mode: 'free',
       turnTimeLimitSec: 120,
@@ -221,6 +253,7 @@
       return {
         ...defaults,
         ...parsed,
+        game: parsed.game === 'connect4' ? 'connect4' : 'tictactoe',
         variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic',
         botDifficulty: BOT_DIFF_META[parsed.botDifficulty] ? parsed.botDifficulty : 'medium',
         botHumanSymbol: botSym,
@@ -241,7 +274,13 @@
   }
 
   function getEngineForVariant(variant) {
-    return variant === 'ultimate' ? UltimateEngine : ClassicEngine;
+    if (variant === 'ultimate') return UltimateEngine;
+    if (variant === 'connect4') return Connect4Engine;
+    return ClassicEngine;
+  }
+
+  function getEffectiveVariant() {
+    return prefs.game === 'connect4' ? 'connect4' : prefs.variant;
   }
 
   function resolveBotHumanSymbol() {
@@ -359,9 +398,28 @@
     return currentScreen === 'local' || currentScreen === 'bot' || currentScreen === 'online';
   }
 
+  function isConnect4Context() {
+    if (isGameScreen()) {
+      return getActiveState().variant === 'connect4';
+    }
+    return prefs.game === 'connect4';
+  }
+
   function isUltimateActive() {
     const state = getActiveState();
     return isGameScreen() && state.variant === 'ultimate';
+  }
+
+  function isConnect4Active() {
+    const state = getActiveState();
+    return isGameScreen() && state.variant === 'connect4';
+  }
+
+  function getSymbolLabel(symbol) {
+    if (isConnect4Active()) {
+      return symbol === 'X' ? 'Rot' : 'Blau';
+    }
+    return symbol;
   }
 
   function getPlayerName(symbol) {
@@ -437,9 +495,39 @@
     }
   }
 
+  function buildConnect4BoardDom() {
+    if (!els.connect4Board || !els.connect4ColBar) return;
+    els.connect4ColBar.innerHTML = '';
+    els.connect4Board.innerHTML = '';
+    c4ColIndicators = [];
+    c4CellRefs = [];
+
+    for (let c = 0; c < 7; c++) {
+      const ind = document.createElement('div');
+      ind.className = 'c4-col-indicator';
+      els.connect4ColBar.appendChild(ind);
+      c4ColIndicators.push(ind);
+    }
+
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 7; c++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'c4-cell';
+        btn.dataset.row = String(r);
+        btn.dataset.col = String(c);
+        btn.dataset.value = '';
+        btn.setAttribute('aria-label', `Spalte ${c + 1}, Reihe ${6 - r}`);
+        els.connect4Board.appendChild(btn);
+        c4CellRefs.push(btn);
+      }
+    }
+  }
+
   function setScreen(nextScreen) {
     cancelPendingBotMove();
     resetTurnTimerKey();
+    c4HoverCol = -1;
     if (currentScreen === 'online' || currentScreen === 'lobby') {
       if (nextScreen !== 'online' && nextScreen !== 'lobby') {
         cleanupOnlineSession();
@@ -447,9 +535,9 @@
     }
     if (nextScreen === 'bot') {
       activeBotHumanSymbol = resolveBotHumanSymbol();
-      localState = createLocalState(prefs.variant, 'bot');
+      localState = createLocalState(getEffectiveVariant(), 'bot');
     } else if (nextScreen === 'local') {
-      localState = createLocalState(prefs.variant, 'local');
+      localState = createLocalState(getEffectiveVariant(), 'local');
     }
     currentScreen = nextScreen;
     if (nextScreen !== 'local' && nextScreen !== 'bot') {
@@ -473,7 +561,38 @@
   }
 
   function renderVariantSelector() {
-    const isUltimate = prefs.variant === 'ultimate';
+    const isC4 = isConnect4Context();
+    const isUltimate = !isC4 && prefs.variant === 'ultimate';
+
+    els.menuMarksTtt.classList.toggle('hidden', isC4);
+    els.menuMarksC4.classList.toggle('hidden', !isC4);
+    els.variantCard.classList.toggle('hidden', isC4);
+    els.botVariantField.classList.toggle('hidden', isC4);
+    els.onlineVariantField.classList.toggle('hidden', isC4);
+    els.localVariantField.classList.toggle('hidden', isC4);
+
+    if (isC4) {
+      els.menuHeroTitle.textContent = 'Bereit für Vier Gewinnt?';
+      els.menuHeroDesc.textContent = 'Wähle einen Spielmodus — gegen Bot, lokal oder online.';
+      els.chooseBotDesc.textContent = 'Vier Gewinnt (7×6) — Leicht, Mittel oder Schwer';
+      els.onlineHostRolePill.textContent = 'Du spielst Rot';
+      els.onlineGuestRolePill.textContent = 'Du spielst Blau';
+      els.onlineStarterModeSelect.options[0].textContent = 'Du (Rot) startest';
+      els.onlineStarterModeSelect.options[1].textContent = 'Gast (Blau) startet';
+      els.starterModeSelect.options[0].textContent = 'Spieler 1 (Rot) startet';
+      els.starterModeSelect.options[1].textContent = 'Spieler 2 (Blau) startet';
+    } else {
+      els.menuHeroTitle.textContent = 'Bereit für ein Duell?';
+      els.menuHeroDesc.textContent = 'Wähle zuerst die Spielvariante und starte dann lokal oder online.';
+      els.chooseBotDesc.textContent = 'Standard (3×3) oder Ultimate — Leicht, Mittel, Schwer';
+      els.onlineHostRolePill.textContent = 'Du spielst X';
+      els.onlineGuestRolePill.textContent = 'Du spielst O';
+      els.onlineStarterModeSelect.options[0].textContent = 'Du (X) startest';
+      els.onlineStarterModeSelect.options[1].textContent = 'Gast (O) startet';
+      els.starterModeSelect.options[0].textContent = 'Spieler X startet';
+      els.starterModeSelect.options[1].textContent = 'Spieler O startet';
+    }
+
     els.variantClassicBtn.classList.toggle('active', !isUltimate);
     els.variantClassicBtn.setAttribute('aria-selected', String(!isUltimate));
     els.variantUltimateBtn.classList.toggle('active', isUltimate);
@@ -492,6 +611,7 @@
   }
 
   function renderBotSetup() {
+    const isC4 = prefs.game === 'connect4';
     const diff = prefs.botDifficulty;
     const diffButtons = [
       [els.botDiffEasyBtn, 'easy'],
@@ -503,7 +623,13 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     }
-    els.botDiffHint.textContent = (BOT_DIFF_META[diff] || BOT_DIFF_META.medium).hint;
+    const meta = BOT_DIFF_META[diff] || BOT_DIFF_META.medium;
+    els.botDiffHint.textContent = isC4 ? meta.c4Hint : meta.hint;
+
+    els.botBadgeX.textContent = isC4 ? '' : 'X';
+    els.botBadgeO.textContent = isC4 ? '' : 'O';
+    els.botBadgeX.classList.toggle('badge-disc', isC4);
+    els.botBadgeO.classList.toggle('badge-disc', isC4);
 
     const sym = prefs.botHumanSymbol;
     const symButtons = [
@@ -524,12 +650,13 @@
   }
 
   function renderHeaderAndViews() {
+    els.gameSelectView.classList.toggle('hidden', currentScreen !== 'game_select');
     els.startMenuView.classList.toggle('hidden', currentScreen !== 'menu');
     els.botSetupView.classList.toggle('hidden', currentScreen !== 'bot_setup');
     els.onlineLobbyView.classList.toggle('hidden', currentScreen !== 'lobby');
     els.gameView.classList.toggle('hidden', !isGameScreen());
 
-    els.backToMenuBtn.classList.toggle('hidden', currentScreen === 'menu');
+    els.backToMenuBtn.classList.toggle('hidden', currentScreen === 'game_select');
     els.settingsToggleBtn.classList.toggle(
       'hidden',
       currentScreen !== 'local' && currentScreen !== 'bot'
@@ -541,28 +668,54 @@
     els.starterModeField.classList.toggle('hidden', isBot);
     els.botDifficultyField.classList.toggle('hidden', !isBot);
 
+    const isC4 = isConnect4Context();
     const ultimateMode = isUltimateActive();
-    els.appShell.classList.toggle('ultimate-mode', ultimateMode);
-    els.classicBoardWrapper.classList.toggle('hidden', ultimateMode);
-    els.ultimateBoardWrapper.classList.toggle('hidden', !ultimateMode);
+    const c4Mode = isConnect4Active();
 
-    if (currentScreen === 'menu') {
-      els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
-    } else if (currentScreen === 'bot_setup') {
-      els.headerSubtitle.textContent =
-        prefs.variant === 'ultimate' ? 'Ultimate (9×9) · Gegen Bot' : 'Standard (3×3) · Gegen Bot';
-    } else if (currentScreen === 'lobby') {
-      els.headerSubtitle.textContent = 'Online-Multiplayer';
-    } else if (currentScreen === 'bot') {
-      const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
-      els.headerSubtitle.textContent = `${varLabel} · Gegen ${getBotLabel()}`;
-    } else if (currentScreen === 'local') {
-      els.headerSubtitle.textContent = ultimateMode
-        ? 'Ultimate Tic-Tac-Toe · Lokal'
-        : 'Standard (3×3) · Lokal auf einem Gerät';
-    } else if (currentScreen === 'online' && onlineSnapshot) {
-      const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
-      els.headerSubtitle.textContent = `${varLabel} Online · Raum ${onlineSnapshot.roomCode}`;
+    els.appShell.classList.toggle('ultimate-mode', ultimateMode);
+    els.appShell.classList.toggle('connect4-mode', c4Mode);
+    els.classicBoardWrapper.classList.toggle('hidden', ultimateMode || c4Mode);
+    els.ultimateBoardWrapper.classList.toggle('hidden', !ultimateMode);
+    els.connect4BoardWrapper.classList.toggle('hidden', !c4Mode);
+
+    if (currentScreen === 'game_select') {
+      els.headerTitle.textContent = 'Spiele';
+      els.headerSubtitle.textContent = 'Wähle ein Spiel';
+    } else if (isC4) {
+      els.headerTitle.textContent = 'Vier Gewinnt';
+      if (currentScreen === 'menu') {
+        els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
+      } else if (currentScreen === 'bot_setup') {
+        els.headerSubtitle.textContent = '7×6 · Gegen Bot';
+      } else if (currentScreen === 'lobby') {
+        els.headerSubtitle.textContent = 'Online-Multiplayer';
+      } else if (currentScreen === 'bot') {
+        els.headerSubtitle.textContent = `7×6 · Gegen ${getBotLabel()}`;
+      } else if (currentScreen === 'local') {
+        els.headerSubtitle.textContent = '7×6 · Lokal auf einem Gerät';
+      } else if (currentScreen === 'online' && onlineSnapshot) {
+        els.headerSubtitle.textContent = `Online · Raum ${onlineSnapshot.roomCode}`;
+      }
+    } else {
+      els.headerTitle.textContent = 'Tic-Tac-Toe';
+      if (currentScreen === 'menu') {
+        els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
+      } else if (currentScreen === 'bot_setup') {
+        els.headerSubtitle.textContent =
+          prefs.variant === 'ultimate' ? 'Ultimate (9×9) · Gegen Bot' : 'Standard (3×3) · Gegen Bot';
+      } else if (currentScreen === 'lobby') {
+        els.headerSubtitle.textContent = 'Online-Multiplayer';
+      } else if (currentScreen === 'bot') {
+        const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
+        els.headerSubtitle.textContent = `${varLabel} · Gegen ${getBotLabel()}`;
+      } else if (currentScreen === 'local') {
+        els.headerSubtitle.textContent = ultimateMode
+          ? 'Ultimate Tic-Tac-Toe · Lokal'
+          : 'Standard (3×3) · Lokal auf einem Gerät';
+      } else if (currentScreen === 'online' && onlineSnapshot) {
+        const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
+        els.headerSubtitle.textContent = `${varLabel} Online · Raum ${onlineSnapshot.roomCode}`;
+      }
     }
   }
 
@@ -610,7 +763,8 @@
     if (snap.phase === 'connected') {
       els.onlineConnDot.classList.add('connected');
       const oppName = snap.role === 'host' ? snap.guestName : snap.hostName;
-      els.onlineConnLabel.textContent = `Du bist ${snap.mySymbol} · Verbunden mit ${oppName}`;
+      const myLabel = isConnect4Active() ? getSymbolLabel(snap.mySymbol) : snap.mySymbol;
+      els.onlineConnLabel.textContent = `Du bist ${myLabel} · Verbunden mit ${oppName}`;
     } else if (snap.phase === 'opponent_left' || snap.phase === 'error') {
       els.onlineConnDot.classList.add('disconnected');
       els.onlineConnLabel.textContent = snap.statusMessage;
@@ -736,6 +890,66 @@
     }
   }
 
+  function updateConnect4Hover(state, canAct) {
+    const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
+    const activeTurn = !roundOver && canAct ? state.currentPlayer : '';
+    const dropRow =
+      activeTurn && c4HoverCol >= 0 && c4HoverCol < 7
+        ? Connect4Engine.getDropRow(state.board, c4HoverCol)
+        : -1;
+
+    for (let c = 0; c < 7; c++) {
+      const ind = c4ColIndicators[c];
+      if (!ind) continue;
+      ind.classList.toggle('hover-x', activeTurn === 'X' && c === c4HoverCol && dropRow !== -1);
+      ind.classList.toggle('hover-o', activeTurn === 'O' && c === c4HoverCol && dropRow !== -1);
+    }
+
+    for (let idx = 0; idx < c4CellRefs.length; idx++) {
+      const cell = c4CellRefs[idx];
+      const r = Math.floor(idx / 7);
+      const c = idx % 7;
+      const isHoveredCol = activeTurn && dropRow !== -1 && c === c4HoverCol && !state.board[idx];
+      cell.classList.toggle('col-hover', Boolean(isHoveredCol));
+      cell.classList.toggle(
+        'drop-preview-x',
+        activeTurn === 'X' && c === c4HoverCol && r === dropRow
+      );
+      cell.classList.toggle(
+        'drop-preview-o',
+        activeTurn === 'O' && c === c4HoverCol && r === dropRow
+      );
+    }
+  }
+
+  function renderConnect4Board(state, canAct) {
+    const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
+    const lastIdx = state.lastMove ? state.lastMove.index : -1;
+    const winSet = state.winningLine ? new Set(state.winningLine) : null;
+
+    for (let idx = 0; idx < c4CellRefs.length; idx++) {
+      const cell = c4CellRefs[idx];
+      const value = state.board[idx];
+      const existingValue = cell.dataset.value || '';
+
+      if (value && existingValue !== value) {
+        cell.innerHTML = `<span class="c4-disc ${value === 'X' ? 'x' : 'o'}"></span>`;
+        cell.dataset.value = value;
+      } else if (!value && existingValue !== '') {
+        cell.innerHTML = '';
+        cell.dataset.value = '';
+      }
+
+      const col = idx % 7;
+      const colFull = Connect4Engine.getDropRow(state.board, col) === -1;
+      cell.disabled = roundOver || !canAct || colFull;
+      cell.classList.toggle('last-move', idx === lastIdx);
+      cell.classList.toggle('win-cell', winSet ? winSet.has(idx) : false);
+    }
+
+    updateConnect4Hover(state, canAct);
+  }
+
   function renderBoard() {
     const state = getActiveState();
     const isOnline = currentScreen === 'online' && onlineSnapshot;
@@ -747,9 +961,19 @@
 
     if (state.variant === 'ultimate') {
       renderUltimateBoard(state, canAct);
+    } else if (state.variant === 'connect4') {
+      renderConnect4Board(state, canAct);
     } else {
       renderClassicBoard(state, canAct);
     }
+  }
+
+  function renderTurnBadge(cls, symbol, pulse = false) {
+    const pulseCls = pulse ? ' pulse' : '';
+    if (isConnect4Active() && (symbol === 'X' || symbol === 'O')) {
+      return `<span class="turn-badge ${cls} disc-badge${pulseCls}" aria-hidden="true"></span>`;
+    }
+    return `<span class="turn-badge ${cls}${pulseCls}" aria-hidden="true">${symbol}</span>`;
   }
 
   function renderStatusAndScores() {
@@ -757,10 +981,16 @@
     const isOnline = currentScreen === 'online' && onlineSnapshot;
     const isBot = currentScreen === 'bot';
     const isUltimate = state.variant === 'ultimate';
+    const isC4 = state.variant === 'connect4';
     const engine = getEngineForVariant(state.variant);
 
     const nameX = getPlayerName('X');
     const nameO = getPlayerName('O');
+
+    els.badgeX.textContent = isC4 ? '' : 'X';
+    els.badgeO.textContent = isC4 ? '' : 'O';
+    els.badgeX.classList.toggle('badge-disc', isC4);
+    els.badgeO.classList.toggle('badge-disc', isC4);
 
     els.labelX.textContent = nameX;
     els.labelO.textContent = nameO;
@@ -809,6 +1039,7 @@
     const boardFrameState = winnerSymbol ? 'WIN' : activeTurn;
     els.classicBoardWrapper.setAttribute('data-active-turn', boardFrameState);
     els.ultimateBoardWrapper.setAttribute('data-active-turn', boardFrameState);
+    els.connect4BoardWrapper.setAttribute('data-active-turn', boardFrameState);
 
     const target = engine.MATCH_TARGETS[state.mode];
     const modeLabel = target ? ` · Ziel: ${target} Siege` : '';
@@ -831,13 +1062,13 @@
       const champ = getPlayerName(state.matchWinner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
       els.statusBar.setAttribute('data-turn-state', 'win');
-      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(champ)} (${state.matchWinner})</strong> gewinnt das Match!</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(champ)} (${getSymbolLabel(state.matchWinner)})</strong> gewinnt das Match!</span>`;
       els.nextRoundBtn.textContent = 'Neues Match starten';
     } else if (state.winner) {
       const winnerName = getPlayerName(state.winner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
       els.statusBar.setAttribute('data-turn-state', 'win');
-      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${state.winner})</strong> gewinnt die Runde!</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${getSymbolLabel(state.winner)})</strong> gewinnt die Runde!</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (state.isDraw) {
       els.statusBar.setAttribute('data-turn-state', 'draw');
@@ -851,26 +1082,26 @@
         els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">…</span><span>${escapeHtml(onlineSnapshot.statusMessage)}</span>`;
       } else if (state.currentPlayer === onlineSnapshot.mySymbol) {
         els.statusBar.setAttribute('data-turn-state', cls);
-        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${onlineSnapshot.mySymbol}</span><span><strong>Du bist dran!</strong></span>`;
+        els.statusText.innerHTML = `${renderTurnBadge(cls, onlineSnapshot.mySymbol, true)}<span><strong>Du bist dran!</strong></span>`;
       } else {
         els.statusBar.setAttribute('data-turn-state', cls);
-        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>${escapeHtml(activeName)}</strong> ist dran...</span>`;
+        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(activeName)}</strong> ist dran...</span>`;
       }
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (isBot) {
       const cls = state.currentPlayer === 'X' ? 'x' : 'o';
       els.statusBar.setAttribute('data-turn-state', cls);
       if (state.currentPlayer === getBotSymbol()) {
-        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>${escapeHtml(getBotLabel())}</strong> zieht...</span>`;
+        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(getBotLabel())}</strong> zieht...</span>`;
       } else {
-        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>Du bist dran!</strong></span>`;
+        els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>Du bist dran!</strong></span>`;
       }
       els.nextRoundBtn.textContent = 'Runde neu starten';
     } else {
       const activeName = getPlayerName(state.currentPlayer);
       const cls = state.currentPlayer === 'X' ? 'x' : 'o';
       els.statusBar.setAttribute('data-turn-state', cls);
-      els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>${escapeHtml(activeName)}</strong> ist dran</span>`;
+      els.statusText.innerHTML = `${renderTurnBadge(cls, state.currentPlayer, true)}<span><strong>${escapeHtml(activeName)}</strong> ist dran</span>`;
       els.nextRoundBtn.textContent = 'Runde neu starten';
     }
 
@@ -897,6 +1128,10 @@
       els.keyboardHint.innerHTML = isOnline
         ? 'Dein Zug bestimmt das nächste aktive Teilfeld. <kbd>Leertaste</kbd> startet nach Rundenende die nächste Runde.'
         : 'Dein Zug bestimmt das nächste aktive Teilfeld. <kbd>Strg+Z</kbd> macht den letzten Zug rückgängig, <kbd>Leertaste</kbd> startet die nächste Runde.';
+    } else if (isC4) {
+      els.keyboardHint.innerHTML = isOnline
+        ? 'Klicke eine Spalte an oder nutze <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Leertaste</kbd> startet die nächste Runde.'
+        : 'Klicke eine Spalte an oder nutze <kbd>1</kbd>–<kbd>7</kbd>. <kbd>Strg+Z</kbd> rückgängig, <kbd>Leertaste</kbd> nächste Runde.';
     } else {
       els.keyboardHint.innerHTML =
         'Tipp: Du kannst auch die Tasten <kbd>1</kbd>–<kbd>9</kbd> für die Felder und <kbd>Leertaste</kbd> für die nächste Runde nutzen.';
@@ -917,7 +1152,7 @@
 
     const scheduledRound = localState.round;
     const scheduledPly = localState.history.length;
-    const delayMs = localState.variant === 'ultimate' ? 320 : 380;
+    const delayMs = localState.variant === 'classic' || !localState.variant ? 380 : 320;
 
     botMoveTimeout = setTimeout(() => {
       botMoveTimeout = null;
@@ -933,6 +1168,8 @@
       const result =
         localState.variant === 'ultimate'
           ? UltimateEngine.makeMove(localState, move.boardIndex, move.cellIndex)
+          : localState.variant === 'connect4'
+          ? Connect4Engine.makeMove(localState, move)
           : ClassicEngine.makeMove(localState, move);
 
       if (!result.ok) return;
@@ -1096,6 +1333,10 @@
       const lm = state.lastMove;
       return `${state.round}:${state.history.length}:${lm ? `${lm.boardIndex}-${lm.cellIndex}` : ''}:${state.winReason || ''}`;
     }
+    if (state.variant === 'connect4') {
+      const lm = state.lastMove;
+      return `${state.round}:${state.history.length}:${lm ? lm.index : ''}:${state.winReason || ''}`;
+    }
     return `${state.round}:${state.history.join(',')}:${state.winReason || ''}`;
   }
 
@@ -1108,6 +1349,7 @@
 
     if (snap.phase === 'connected' && currentScreen === 'lobby') {
       prevOnlineMoveKey = nextKey;
+      prefs.game = nextState.variant === 'connect4' ? 'connect4' : 'tictactoe';
       currentScreen = 'online';
     } else if (snap.phase === 'error' && currentScreen === 'lobby') {
       cleanupOnlineSession();
@@ -1117,7 +1359,7 @@
         playTone('timeout');
       } else if (nextState.history.length > 0) {
         let mover = null;
-        if (nextState.variant === 'ultimate') {
+        if (nextState.variant === 'ultimate' || nextState.variant === 'connect4') {
           mover = nextState.lastMove ? nextState.lastMove.player : null;
         } else {
           const lastIdx = nextState.history[nextState.history.length - 1];
@@ -1390,14 +1632,16 @@
     cleanupOnlineSession();
     const myName = (els.onlineNameInput.value || '').trim() || 'Spieler 1';
     prefs.onlineName = myName;
-    prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
+    if (prefs.game !== 'connect4') {
+      prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
+    }
     prefs.turnTimeLimitSec = Number(els.onlineTurnTimerSelect.value);
     prefs.starterMode = els.onlineStarterModeSelect.value;
     savePrefs();
 
     onlineSession = Online.createOnlineSession({
       role: 'host',
-      variant: prefs.variant,
+      variant: prefs.game === 'connect4' ? 'connect4' : prefs.variant,
       playerName: myName,
       mode: els.onlineMatchModeSelect.value,
       starterMode: prefs.starterMode,
@@ -1447,11 +1691,43 @@
     }
 
     if (currentScreen !== 'local' && currentScreen !== 'bot') return;
-    if (localState.variant === 'ultimate') return;
+    if (localState.variant === 'ultimate' || localState.variant === 'connect4') return;
     if (currentScreen === 'bot' && localState.currentPlayer === getBotSymbol()) return;
 
     const movingPlayer = localState.currentPlayer;
     const result = ClassicEngine.makeMove(localState, index);
+    if (!result.ok) return;
+
+    localState = result.state;
+    if (localState.winner) {
+      playTone('win');
+    } else if (localState.isDraw) {
+      playTone('draw');
+    } else {
+      playTone(movingPlayer);
+    }
+    render();
+  }
+
+  function handleConnect4ColClick(col) {
+    if (currentScreen === 'online' && onlineSession) {
+      if (onlineSnapshot.state.variant !== 'connect4') return;
+      const movingSymbol = onlineSnapshot.mySymbol;
+      const res = onlineSession.sendMove(col);
+      if (!res.ok) return;
+      const st = res.state;
+      if (st.winner) playTone('win');
+      else if (st.isDraw) playTone('draw');
+      else playTone(movingSymbol);
+      return;
+    }
+
+    if (currentScreen !== 'local' && currentScreen !== 'bot') return;
+    if (localState.variant !== 'connect4') return;
+    if (currentScreen === 'bot' && localState.currentPlayer === getBotSymbol()) return;
+
+    const movingPlayer = localState.currentPlayer;
+    const result = Connect4Engine.makeMove(localState, col);
     if (!result.ok) return;
 
     localState = result.state;
@@ -1570,6 +1846,18 @@
     els.onlineVariantSelect.value = prefs.variant;
     els.localVariantSelect.value = prefs.variant;
 
+    els.chooseGameTttBtn.addEventListener('click', () => {
+      prefs.game = 'tictactoe';
+      savePrefs();
+      setScreen('menu');
+    });
+
+    els.chooseGameC4Btn.addEventListener('click', () => {
+      prefs.game = 'connect4';
+      savePrefs();
+      setScreen('menu');
+    });
+
     els.variantClassicBtn.addEventListener('click', () => setVariant('classic'));
     els.variantUltimateBtn.addEventListener('click', () => setVariant('ultimate'));
     els.botVariantClassicBtn.addEventListener('click', () => setVariant('classic'));
@@ -1658,7 +1946,11 @@
     });
 
     els.backToMenuBtn.addEventListener('click', () => {
-      setScreen('menu');
+      if (currentScreen === 'menu') {
+        setScreen('game_select');
+      } else {
+        setScreen('menu');
+      }
     });
 
     els.createRoomBtn.addEventListener('click', startOnlineHost);
@@ -1748,6 +2040,38 @@
       const b = Number(btn.dataset.board);
       const c = Number(btn.dataset.cell);
       handleUltimateCellClick(b, c);
+    });
+
+    els.connect4Board.addEventListener('click', (e) => {
+      const btn = e.target.closest('.c4-cell');
+      if (!btn || btn.disabled) return;
+      const col = Number(btn.dataset.col);
+      handleConnect4ColClick(col);
+    });
+
+    els.connect4Board.addEventListener('pointerover', (e) => {
+      const btn = e.target.closest('.c4-cell');
+      if (!btn) return;
+      const col = Number(btn.dataset.col);
+      if (col === c4HoverCol) return;
+      c4HoverCol = col;
+      const state = getActiveState();
+      if (state.variant !== 'connect4') return;
+      const isOnline = currentScreen === 'online' && onlineSnapshot;
+      const isBotTurn = currentScreen === 'bot' && state.currentPlayer === getBotSymbol();
+      const canAct =
+        !isBotTurn &&
+        (!isOnline ||
+          (onlineSnapshot.phase === 'connected' && state.currentPlayer === onlineSnapshot.mySymbol));
+      updateConnect4Hover(state, canAct);
+    });
+
+    els.connect4Board.addEventListener('pointerleave', () => {
+      if (c4HoverCol === -1) return;
+      c4HoverCol = -1;
+      const state = getActiveState();
+      if (state.variant !== 'connect4') return;
+      updateConnect4Hover(state, false);
     });
 
     els.undoBtn.addEventListener('click', performUndo);
@@ -1868,7 +2192,9 @@
       if (!isGameScreen()) return;
 
       const state = getActiveState();
-      if (state.variant !== 'ultimate' && e.key >= '1' && e.key <= '9') {
+      if (state.variant === 'connect4' && e.key >= '1' && e.key <= '7') {
+        handleConnect4ColClick(Number(e.key) - 1);
+      } else if (state.variant !== 'ultimate' && state.variant !== 'connect4' && e.key >= '1' && e.key <= '9') {
         handleClassicCellClick(Number(e.key) - 1);
       } else if (e.code === 'Space' && (state.winner || state.isDraw || state.matchWinner)) {
         e.preventDefault();
@@ -1913,6 +2239,7 @@
   }
 
   buildUltimateBoardDom();
+  buildConnect4BoardDom();
   bindEvents();
   checkInviteParam();
   render();

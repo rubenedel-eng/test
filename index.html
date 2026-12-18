@@ -3,22 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tic-Tac-Toe — Klassisch &amp; Ultimate</title>
-  <meta name="description" content="Spiele Tic-Tac-Toe klassisch (3x3) oder als Ultimate Tic-Tac-Toe (9x9) lokal zu zweit oder im Online-Multiplayer." />
-  <link rel="stylesheet" href="styles.css?v=20261218g" />
+  <title>Spiele-Hub — Tic-Tac-Toe &amp; Vier Gewinnt</title>
+  <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9) oder Vier Gewinnt (7×6) gegen Bots, lokal zu zweit oder online." />
+  <link rel="stylesheet" href="styles.css?v=20261218h" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
     <header class="app-header">
       <div class="brand-wrap">
-        <button id="backToMenuBtn" class="icon-btn back-btn hidden" type="button" aria-label="Zurück zum Startmenü" title="Zurück zum Startmenü">
+        <button id="backToMenuBtn" class="icon-btn back-btn hidden" type="button" aria-label="Zurück" title="Zurück">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
         </button>
         <div class="brand">
-          <h1>Tic-Tac-Toe</h1>
-          <p id="headerSubtitle" class="subtitle">Wähle einen Spielmodus</p>
+          <h1 id="headerTitle">Spiele</h1>
+          <p id="headerSubtitle" class="subtitle">Wähle ein Spiel</p>
         </div>
       </div>
       <div class="header-actions">
@@ -59,19 +59,77 @@
       </div>
     </header>
 
-    <!-- VIEW 1: STARTMENÜ -->
-    <section id="startMenuView" class="menu-view" aria-label="Startmenü">
+    <!-- VIEW 0: SPIELAUSWAHL (ERSTES MENÜ) -->
+    <section id="gameSelectView" class="menu-view" aria-label="Spielauswahl">
       <div class="menu-hero">
-        <div class="menu-marks" aria-hidden="true">
+        <div class="hub-preview" aria-hidden="true">
+          <span class="mini-mark mini-x">X</span>
+          <span class="mini-mark mini-o">O</span>
+          <span class="hub-sep">·</span>
+          <span class="mini-disc mini-disc-x"></span>
+          <span class="mini-disc mini-disc-o"></span>
+        </div>
+        <h2>Was möchtest du spielen?</h2>
+        <p>Wähle zuerst ein Spiel — danach folgt die Modus-Auswahl.</p>
+      </div>
+
+      <div class="mode-cards">
+        <button id="chooseGameTttBtn" class="mode-card game-pick-card" type="button">
+          <div class="game-pick-icon game-pick-ttt" aria-hidden="true">
+            <span class="gp-x">X</span>
+            <span class="gp-o">O</span>
+            <span class="gp-o">O</span>
+            <span class="gp-x">X</span>
+          </div>
+          <div class="mode-body">
+            <span class="mode-title">Tic-Tac-Toe</span>
+            <span class="mode-desc">Standard (3×3) &amp; Ultimate (9×9 Taktik)</span>
+          </div>
+          <span class="mode-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <button id="chooseGameC4Btn" class="mode-card game-pick-card" type="button">
+          <div class="game-pick-icon game-pick-c4" aria-hidden="true">
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc empty"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc o"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc o"></span>
+            <span class="gp-disc o"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc x"></span>
+            <span class="gp-disc x"></span>
+          </div>
+          <div class="mode-body">
+            <span class="mode-title">Vier Gewinnt</span>
+            <span class="mode-desc">Klassisches 7×6 Duell — 4 Steine in einer Reihe</span>
+          </div>
+          <span class="mode-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 1: MODUS-MENÜ -->
+    <section id="startMenuView" class="menu-view hidden" aria-label="Startmenü">
+      <div class="menu-hero">
+        <div id="menuMarksTtt" class="menu-marks" aria-hidden="true">
           <span class="mini-mark mini-x">X</span>
           <span class="mini-vs">vs</span>
           <span class="mini-mark mini-o">O</span>
         </div>
-        <h2>Bereit für ein Duell?</h2>
-        <p>Wähle zuerst die Spielvariante und starte dann lokal oder online.</p>
+        <div id="menuMarksC4" class="menu-marks hidden" aria-hidden="true">
+          <span class="mini-disc mini-disc-x mini-disc-lg"></span>
+          <span class="mini-vs">vs</span>
+          <span class="mini-disc mini-disc-o mini-disc-lg"></span>
+        </div>
+        <h2 id="menuHeroTitle">Bereit für ein Duell?</h2>
+        <p id="menuHeroDesc">Wähle zuerst die Spielvariante und starte dann lokal oder online.</p>
       </div>
 
-      <div class="variant-card" aria-label="Spielvariante wählen">
+      <div id="variantCard" class="variant-card" aria-label="Spielvariante wählen">
         <div class="variant-segmented" role="tablist" aria-label="Spielvariante">
           <button id="variantClassicBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-variant="classic">
             <span class="variant-tab-title">Standard</span>
@@ -98,7 +156,7 @@
           </div>
           <div class="mode-body">
             <span class="mode-title">Gegen Bot spielen</span>
-            <span class="mode-desc">Standard (3×3) oder Ultimate — Leicht, Mittel, Schwer</span>
+            <span id="chooseBotDesc" class="mode-desc">Standard (3×3) oder Ultimate — Leicht, Mittel, Schwer</span>
           </div>
           <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
@@ -137,7 +195,7 @@
     <!-- VIEW 1B: BOT SETUP -->
     <section id="botSetupView" class="lobby-view hidden" aria-label="Bot-Spiel konfigurieren">
       <div class="lobby-card">
-        <div class="field-group">
+        <div id="botVariantField" class="field-group">
           <label>Spielvariante</label>
           <div class="variant-segmented" role="tablist" aria-label="Bot Spielvariante">
             <button id="botVariantClassicBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-variant="classic">
@@ -179,11 +237,11 @@
           <label>Dein Symbol / Wer startet</label>
           <div class="symbol-grid" role="tablist" aria-label="Symbol wählen">
             <button id="botSymbolXBtn" class="symbol-tab active" type="button" role="tab" aria-selected="true" data-symbol="X">
-              <span class="badge badge-x" aria-hidden="true">X</span>
+              <span id="botBadgeX" class="badge badge-x" aria-hidden="true">X</span>
               <span>Du startest</span>
             </button>
             <button id="botSymbolOBtn" class="symbol-tab" type="button" role="tab" aria-selected="false" data-symbol="O">
-              <span class="badge badge-o" aria-hidden="true">O</span>
+              <span id="botBadgeO" class="badge badge-o" aria-hidden="true">O</span>
               <span>Bot startet</span>
             </button>
             <button id="botSymbolRandomBtn" class="symbol-tab" type="button" role="tab" aria-selected="false" data-symbol="random">
@@ -231,10 +289,10 @@
         <div class="lobby-card">
           <div class="lobby-card-header">
             <h3>Raum erstellen</h3>
-            <span class="role-pill role-x">Du spielst X</span>
+            <span id="onlineHostRolePill" class="role-pill role-x">Du spielst X</span>
           </div>
           <div class="settings-grid">
-            <div class="field-group">
+            <div id="onlineVariantField" class="field-group">
               <label for="onlineVariantSelect">Variante</label>
               <select id="onlineVariantSelect">
                 <option value="classic">Standard (Klassisch 3×3)</option>
@@ -279,7 +337,7 @@
         <div class="lobby-card">
           <div class="lobby-card-header">
             <h3>Raum beitreten</h3>
-            <span class="role-pill role-o">Du spielst O</span>
+            <span id="onlineGuestRolePill" class="role-pill role-o">Du spielst O</span>
           </div>
           <form id="joinRoomForm" class="join-form">
             <input id="joinRoomCodeInput" type="text" maxlength="8" placeholder="Raumcode (z. B. K7M9P2)" autocomplete="off" spellcheck="false" aria-label="Raumcode eingeben" />
@@ -356,7 +414,7 @@
               <option value="hard">Schwer (Profi-KI)</option>
             </select>
           </div>
-          <div class="field-group">
+          <div id="localVariantField" class="field-group">
             <label for="localVariantSelect">Variante</label>
             <select id="localVariantSelect">
               <option value="classic">Standard (Klassisch 3×3)</option>
@@ -400,7 +458,7 @@
       <section class="scoreboard" aria-label="Punktestand">
         <div id="cardX" class="score-card player-x active">
           <div class="score-card-top">
-            <span class="badge badge-x" aria-hidden="true">X</span>
+            <span id="badgeX" class="badge badge-x" aria-hidden="true">X</span>
             <span id="labelX" class="player-name">Spieler 1</span>
           </div>
           <div id="scoreX" class="score-value">0</div>
@@ -416,7 +474,7 @@
 
         <div id="cardO" class="score-card player-o waiting">
           <div class="score-card-top">
-            <span class="badge badge-o" aria-hidden="true">O</span>
+            <span id="badgeO" class="badge badge-o" aria-hidden="true">O</span>
             <span id="labelO" class="player-name">Spieler 2</span>
           </div>
           <div id="scoreO" class="score-value">0</div>
@@ -471,6 +529,12 @@
         </svg>
       </section>
 
+      <!-- VIER GEWINNT 7x6 BOARD -->
+      <section id="connect4BoardWrapper" class="board-wrapper connect4-board-wrapper hidden">
+        <div id="connect4ColBar" class="c4-col-bar" aria-hidden="true"></div>
+        <div id="connect4Board" class="c4-board" role="grid" aria-label="Vier Gewinnt Spielfeld (7 mal 6)"></div>
+      </section>
+
       <section id="controlsBar" class="controls">
         <button id="undoBtn" class="btn btn-secondary" type="button" disabled>Zug zurück</button>
         <button id="nextRoundBtn" class="btn btn-primary" type="button">Runde neu starten</button>
@@ -516,13 +580,14 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218g"></script>
-  <script src="ultimate.js?v=20261218g"></script>
-  <script src="bot.js?v=20261218g"></script>
-  <script src="jsqr.min.js?v=20261218g"></script>
-  <script src="qr.js?v=20261218g"></script>
-  <script src="mqtt-ws.js?v=20261218g"></script>
-  <script src="online.js?v=20261218g"></script>
-  <script src="app.js?v=20261218g"></script>
+  <script src="game.js?v=20261218h"></script>
+  <script src="ultimate.js?v=20261218h"></script>
+  <script src="connect4.js?v=20261218h"></script>
+  <script src="bot.js?v=20261218h"></script>
+  <script src="jsqr.min.js?v=20261218h"></script>
+  <script src="qr.js?v=20261218h"></script>
+  <script src="mqtt-ws.js?v=20261218h"></script>
+  <script src="online.js?v=20261218h"></script>
+  <script src="app.js?v=20261218h"></script>
 </body>
 </html>

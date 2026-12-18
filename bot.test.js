@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Classic = require('./game.js');
 const Ultimate = require('./ultimate.js');
+const Connect4 = require('./connect4.js');
 const Bot = require('./bot.js');
 
 test('Classic hard bot takes immediate win and blocks immediate threat', () => {
@@ -92,3 +93,42 @@ test('Ultimate bot obeys activeBoard rules across all difficulties and completes
     }
   }
 });
+
+test('Connect4 bot takes immediate win, blocks threat, and plays legal fast moves', () => {
+  // X has 3 in a row horizontally on bottom row (cols 0,1,2) -> must win at col 3
+  let winState = Connect4.createGameState();
+  winState.board[Connect4.toIndex(5, 0)] = 'X';
+  winState.board[Connect4.toIndex(5, 1)] = 'X';
+  winState.board[Connect4.toIndex(5, 2)] = 'X';
+  winState.board[Connect4.toIndex(4, 0)] = 'O';
+  winState.board[Connect4.toIndex(4, 1)] = 'O';
+  winState.currentPlayer = 'X';
+  winState.history = [{}, {}, {}, {}, {}];
+  assert.equal(Bot.chooseMove(winState, 'hard'), 3);
+
+  // X threatens vertical win in col 2 -> O must block col 2
+  let blockState = Connect4.createGameState();
+  blockState.board[Connect4.toIndex(5, 2)] = 'X';
+  blockState.board[Connect4.toIndex(4, 2)] = 'X';
+  blockState.board[Connect4.toIndex(3, 2)] = 'X';
+  blockState.currentPlayer = 'O';
+  blockState.history = [{}, {}, {}];
+  assert.equal(Bot.chooseMove(blockState, 'hard'), 2);
+  assert.equal(Bot.chooseMove(blockState, 'medium'), 2);
+
+  // All difficulties produce legal moves quickly
+  for (const diff of ['easy', 'medium', 'hard']) {
+    let state = Connect4.createGameState();
+    for (let ply = 0; ply < 10 && !state.winner && !state.isDraw; ply++) {
+      const start = Date.now();
+      const col = Bot.chooseMove(state, diff);
+      const elapsed = Date.now() - start;
+      assert.ok(Number.isInteger(col) && col >= 0 && col < 7);
+      assert.ok(elapsed < 400, `Connect4 ${diff} ply ${ply} took ${elapsed}ms`);
+      const res = Connect4.makeMove(state, col);
+      assert.equal(res.ok, true);
+      state = res.state;
+    }
+  }
+});
+
