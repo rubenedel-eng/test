@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tic-Tac-Toe — Klassisch &amp; Ultimate</title>
   <meta name="description" content="Spiele Tic-Tac-Toe klassisch (3x3) oder als Ultimate Tic-Tac-Toe (9x9) lokal zu zweit oder im Online-Multiplayer." />
-  <link rel="stylesheet" href="styles.css?v=20261218c" />
+  <link rel="stylesheet" href="styles.css?v=20261218d" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -148,6 +148,15 @@
                 <option value="bo5">Best of 5 (First to 3)</option>
               </select>
             </div>
+            <div class="field-group full-width">
+              <label for="onlineTurnTimerSelect">Zugzeit (Timer pro Zug)</label>
+              <select id="onlineTurnTimerSelect">
+                <option value="120" selected>2 Minuten (Standard)</option>
+                <option value="60">1 Minute</option>
+                <option value="180">3 Minuten</option>
+                <option value="0">Kein Timer</option>
+              </select>
+            </div>
             <div class="field-group checkbox-group">
               <label class="checkbox-label" for="onlineAlternateStarterToggle">
                 <input id="onlineAlternateStarterToggle" type="checkbox" checked />
@@ -245,6 +254,15 @@
               <option value="bo5">Best of 5 (First to 3)</option>
             </select>
           </div>
+          <div class="field-group full-width">
+            <label for="turnTimerSelect">Zugzeit (Timer pro Zug)</label>
+            <select id="turnTimerSelect">
+              <option value="120" selected>2 Minuten (Standard)</option>
+              <option value="60">1 Minute</option>
+              <option value="180">3 Minuten</option>
+              <option value="0">Kein Timer</option>
+            </select>
+          </div>
           <div class="field-group checkbox-group">
             <label class="checkbox-label" for="alternateStarterToggle">
               <input id="alternateStarterToggle" type="checkbox" checked />
@@ -285,8 +303,18 @@
           <span><strong>Spieler 1 (X)</strong> ist am Zug</span>
         </div>
         <div class="status-right">
+          <span id="turnTimerPill" class="timer-pill" aria-label="Verbleibende Zugzeit" title="Verbleibende Zeit für diesen Zug">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span id="turnTimerText">02:00</span>
+          </span>
           <span id="ultimateTargetPill" class="target-pill hidden">Freie Wahl</span>
           <div id="roundMeta" class="round-meta">Runde 1</div>
+        </div>
+        <div id="turnTimerTrack" class="timer-progress-track" aria-hidden="true">
+          <div id="turnTimerBar" class="timer-progress-bar"></div>
         </div>
       </section>
 
@@ -361,12 +389,12 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218c"></script>
-  <script src="ultimate.js?v=20261218c"></script>
-  <script src="jsqr.min.js?v=20261218c"></script>
-  <script src="qr.js?v=20261218c"></script>
-  <script src="mqtt-ws.js?v=20261218c"></script>
-  <script src="online.js?v=20261218c"></script>
-  <script src="app.js?v=20261218c"></script>
+  <script src="game.js?v=20261218d"></script>
+  <script src="ultimate.js?v=20261218d"></script>
+  <script src="jsqr.min.js?v=20261218d"></script>
+  <script src="qr.js?v=20261218d"></script>
+  <script src="mqtt-ws.js?v=20261218d"></script>
+  <script src="online.js?v=20261218d"></script>
+  <script src="app.js?v=20261218d"></script>
 </body>
 </html>

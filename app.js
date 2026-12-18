@@ -52,6 +52,7 @@
     lobbySetupPanels: document.getElementById('lobbySetupPanels'),
     onlineVariantSelect: document.getElementById('onlineVariantSelect'),
     onlineMatchModeSelect: document.getElementById('onlineMatchModeSelect'),
+    onlineTurnTimerSelect: document.getElementById('onlineTurnTimerSelect'),
     onlineAlternateStarterToggle: document.getElementById('onlineAlternateStarterToggle'),
     createRoomBtn: document.getElementById('createRoomBtn'),
     joinRoomForm: document.getElementById('joinRoomForm'),
@@ -92,6 +93,7 @@
     playerONameInput: document.getElementById('playerONameInput'),
     localVariantSelect: document.getElementById('localVariantSelect'),
     matchModeSelect: document.getElementById('matchModeSelect'),
+    turnTimerSelect: document.getElementById('turnTimerSelect'),
     alternateStarterToggle: document.getElementById('alternateStarterToggle'),
 
     classicBoardWrapper: document.getElementById('classicBoardWrapper'),
@@ -105,6 +107,11 @@
     ultimateWinLineSvg: document.getElementById('ultimateWinLineSvg'),
     ultimateWinLine: document.getElementById('ultimateWinLine'),
     ultimateTargetPill: document.getElementById('ultimateTargetPill'),
+
+    turnTimerPill: document.getElementById('turnTimerPill'),
+    turnTimerText: document.getElementById('turnTimerText'),
+    turnTimerTrack: document.getElementById('turnTimerTrack'),
+    turnTimerBar: document.getElementById('turnTimerBar'),
 
     statusText: document.getElementById('statusText'),
     roundMeta: document.getElementById('roundMeta'),
@@ -132,6 +139,9 @@
   let lastRenderedQrRoom = '';
   let qrStream = null;
   let qrScanTimer = null;
+  let turnTimerInterval = null;
+  let turnTimerDeadline = null;
+  let turnTimerKey = '';
   let audioCtx = null;
 
   function loadPrefs() {
@@ -141,6 +151,7 @@
       onlineName: 'Spieler',
       variant: 'classic',
       mode: 'free',
+      turnTimeLimitSec: 120,
       alternateStarter: true,
       soundEnabled: true,
       theme: 'dark'
@@ -149,10 +160,12 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
+      const timerVal = Number(parsed.turnTimeLimitSec);
       return {
         ...defaults,
         ...parsed,
-        variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic'
+        variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic',
+        turnTimeLimitSec: Number.isFinite(timerVal) && timerVal >= 0 ? Math.round(timerVal) : 120
       };
     } catch {
       return defaults;
@@ -175,7 +188,8 @@
     const engine = getEngineForVariant(variant);
     return engine.createGameState({
       mode: prefs.mode,
-      alternateStarter: prefs.alternateStarter
+      alternateStarter: prefs.alternateStarter,
+      turnTimeLimitSec: prefs.turnTimeLimitSec
     });
   }
 
@@ -218,6 +232,10 @@
         playNote(523.25, now, 0.12, 0.08);
         playNote(659.25, now + 0.09, 0.12, 0.08);
         playNote(783.99, now + 0.18, 0.24, 0.09);
+      } else if (type === 'timeout') {
+        playNote(392, now, 0.14, 0.08, 'sawtooth');
+        playNote(311.13, now + 0.14, 0.16, 0.08, 'sawtooth');
+        playNote(233.08, now + 0.3, 0.28, 0.08, 'sawtooth');
       } else if (type === 'draw') {
         playNote(330, now, 0.12, 0.06);
         playNote(293.66, now + 0.11, 0.18, 0.06);
@@ -327,6 +345,7 @@
   }
 
   function setScreen(nextScreen) {
+    resetTurnTimerKey();
     if (currentScreen === 'online' || currentScreen === 'lobby') {
       if (nextScreen === 'menu' || nextScreen === 'local') {
         cleanupOnlineSession();
@@ -344,6 +363,7 @@
   }
 
   function cleanupOnlineSession() {
+    resetTurnTimerKey();
     if (onlineSession) {
       onlineSession.leave();
       onlineSession = null;
@@ -618,11 +638,13 @@
 
     if (state.matchWinner) {
       const champ = getPlayerName(state.matchWinner);
-      els.statusText.innerHTML = `<span class="turn-dot win"></span><span><strong>${escapeHtml(champ)} (${state.matchWinner})</strong> gewinnt das Match!</span>`;
+      const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
+      els.statusText.innerHTML = `<span class="turn-dot win"></span><span>${prefix}<strong>${escapeHtml(champ)} (${state.matchWinner})</strong> gewinnt das Match!</span>`;
       els.nextRoundBtn.textContent = 'Neues Match starten';
     } else if (state.winner) {
       const winnerName = getPlayerName(state.winner);
-      els.statusText.innerHTML = `<span class="turn-dot win"></span><span><strong>${escapeHtml(winnerName)} (${state.winner})</strong> gewinnt die Runde!</span>`;
+      const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
+      els.statusText.innerHTML = `<span class="turn-dot win"></span><span>${prefix}<strong>${escapeHtml(winnerName)} (${state.winner})</strong> gewinnt die Runde!</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (state.isDraw) {
       els.statusText.innerHTML = `<span class="turn-dot draw"></span><span><strong>Unentschieden!</strong> Keiner gewinnt.</span>`;
@@ -665,6 +687,122 @@
     }
   }
 
+  function formatTimerMs(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function stopTurnTimer() {
+    if (turnTimerInterval) {
+      clearInterval(turnTimerInterval);
+      turnTimerInterval = null;
+    }
+    turnTimerDeadline = null;
+  }
+
+  function resetTurnTimerKey() {
+    stopTurnTimer();
+    turnTimerKey = '';
+  }
+
+  function updateTurnTimerUi(remainingMs, limitMs, currentPlayer, expired) {
+    els.turnTimerText.textContent = formatTimerMs(remainingMs);
+    const pct = limitMs > 0 ? Math.max(0, Math.min(100, (remainingMs / limitMs) * 100)) : 0;
+    els.turnTimerBar.style.width = `${pct}%`;
+
+    const isCritical = !expired && remainingMs <= 10000;
+    const isWarning = !expired && !isCritical && remainingMs <= 30000;
+
+    els.turnTimerPill.classList.toggle('warning', isWarning);
+    els.turnTimerPill.classList.toggle('critical', isCritical);
+    els.turnTimerPill.classList.toggle('expired', expired);
+
+    els.turnTimerBar.classList.toggle('turn-x', !isWarning && !isCritical && !expired && currentPlayer === 'X');
+    els.turnTimerBar.classList.toggle('turn-o', !isWarning && !isCritical && !expired && currentPlayer === 'O');
+    els.turnTimerBar.classList.toggle('warning', isWarning);
+    els.turnTimerBar.classList.toggle('critical', isCritical);
+    els.turnTimerBar.classList.toggle('expired', expired);
+  }
+
+  function handleTurnTimeoutExpired() {
+    stopTurnTimer();
+    if (currentScreen === 'online' && onlineSession && onlineSnapshot) {
+      const res = onlineSession.sendTimeout();
+      if (res && res.ok) {
+        playTone('timeout');
+      }
+      return;
+    }
+    if (currentScreen === 'local') {
+      const res = getEngineForVariant(localState.variant).forfeitByTimeout(localState);
+      if (res.ok) {
+        localState = res.state;
+        playTone('timeout');
+        render();
+      }
+    }
+  }
+
+  function syncTurnTimer() {
+    if (currentScreen !== 'local' && currentScreen !== 'online') {
+      resetTurnTimerKey();
+      return;
+    }
+
+    const state = getActiveState();
+    const limitSec =
+      state && typeof state.turnTimeLimitSec === 'number' ? state.turnTimeLimitSec : 120;
+    const isOnline = currentScreen === 'online' && onlineSnapshot;
+    const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
+
+    if (limitSec <= 0) {
+      resetTurnTimerKey();
+      els.turnTimerPill.classList.add('hidden');
+      els.turnTimerTrack.classList.add('hidden');
+      return;
+    }
+
+    els.turnTimerPill.classList.remove('hidden');
+    els.turnTimerTrack.classList.remove('hidden');
+
+    const limitMs = limitSec * 1000;
+    const canRun = !roundOver && (!isOnline || onlineSnapshot.phase === 'connected');
+
+    if (!canRun) {
+      stopTurnTimer();
+      turnTimerKey = '';
+      if (state.winReason === 'timeout') {
+        updateTurnTimerUi(0, limitMs, state.currentPlayer, true);
+      } else {
+        updateTurnTimerUi(limitMs, limitMs, state.currentPlayer, false);
+      }
+      return;
+    }
+
+    const phaseTag = isOnline ? onlineSnapshot.phase : 'local';
+    const nextKey = `${currentScreen}:${state.variant || 'classic'}:${state.round}:${state.history.length}:${state.currentPlayer}:${limitSec}:${phaseTag}`;
+
+    if (turnTimerKey !== nextKey || !turnTimerDeadline) {
+      stopTurnTimer();
+      turnTimerKey = nextKey;
+      turnTimerDeadline = Date.now() + limitMs;
+      updateTurnTimerUi(limitMs, limitMs, state.currentPlayer, false);
+
+      turnTimerInterval = setInterval(() => {
+        if (!turnTimerDeadline) return;
+        const remaining = turnTimerDeadline - Date.now();
+        if (remaining <= 0) {
+          updateTurnTimerUi(0, limitMs, state.currentPlayer, true);
+          handleTurnTimeoutExpired();
+        } else {
+          updateTurnTimerUi(remaining, limitMs, state.currentPlayer, false);
+        }
+      }, 200);
+    }
+  }
+
   function renderTheme() {
     const isDark = prefs.theme !== 'light';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
@@ -690,14 +828,15 @@
       renderBoard();
       renderStatusAndScores();
     }
+    syncTurnTimer();
   }
 
   function getOnlineMoveKey(state) {
     if (state.variant === 'ultimate') {
       const lm = state.lastMove;
-      return `${state.round}:${state.history.length}:${lm ? `${lm.boardIndex}-${lm.cellIndex}` : ''}`;
+      return `${state.round}:${state.history.length}:${lm ? `${lm.boardIndex}-${lm.cellIndex}` : ''}:${state.winReason || ''}`;
     }
-    return `${state.round}:${state.history.join(',')}`;
+    return `${state.round}:${state.history.join(',')}:${state.winReason || ''}`;
   }
 
   function handleOnlineUpdate(snap) {
@@ -713,17 +852,21 @@
     } else if (snap.phase === 'error' && currentScreen === 'lobby') {
       cleanupOnlineSession();
       onlineSnapshot = snap;
-    } else if (nextKey !== prevKey && nextState.history.length > 0) {
-      let mover = null;
-      if (nextState.variant === 'ultimate') {
-        mover = nextState.lastMove ? nextState.lastMove.player : null;
-      } else {
-        const lastIdx = nextState.history[nextState.history.length - 1];
-        mover = nextState.board[lastIdx];
+    } else if (nextKey !== prevKey) {
+      if (nextState.winReason === 'timeout') {
+        playTone('timeout');
+      } else if (nextState.history.length > 0) {
+        let mover = null;
+        if (nextState.variant === 'ultimate') {
+          mover = nextState.lastMove ? nextState.lastMove.player : null;
+        } else {
+          const lastIdx = nextState.history[nextState.history.length - 1];
+          mover = nextState.board[lastIdx];
+        }
+        if (nextState.winner) playTone('win');
+        else if (nextState.isDraw) playTone('draw');
+        else if (mover && mover !== snap.mySymbol) playTone(mover);
       }
-      if (nextState.winner) playTone('win');
-      else if (nextState.isDraw) playTone('draw');
-      else if (mover && mover !== snap.mySymbol) playTone(mover);
       prevOnlineMoveKey = nextKey;
     } else {
       prevOnlineMoveKey = nextKey;
@@ -988,6 +1131,7 @@
     const myName = (els.onlineNameInput.value || '').trim() || 'Spieler 1';
     prefs.onlineName = myName;
     prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
+    prefs.turnTimeLimitSec = Number(els.onlineTurnTimerSelect.value);
     savePrefs();
 
     onlineSession = Online.createOnlineSession({
@@ -995,6 +1139,7 @@
       variant: prefs.variant,
       playerName: myName,
       mode: els.onlineMatchModeSelect.value,
+      turnTimeLimitSec: prefs.turnTimeLimitSec,
       alternateStarter: els.onlineAlternateStarterToggle.checked,
       onUpdate: handleOnlineUpdate
     });
@@ -1090,6 +1235,7 @@
     if (prefs.variant === cleanVariant && localState.variant === cleanVariant) return;
     prefs.variant = cleanVariant;
     savePrefs();
+    resetTurnTimerKey();
     localState = createLocalState(cleanVariant);
     render();
   }
@@ -1098,9 +1244,11 @@
     els.playerXNameInput.value = prefs.nameX;
     els.playerONameInput.value = prefs.nameO;
     els.matchModeSelect.value = prefs.mode;
+    els.turnTimerSelect.value = String(prefs.turnTimeLimitSec);
     els.alternateStarterToggle.checked = prefs.alternateStarter;
     els.onlineNameInput.value = prefs.onlineName;
     els.onlineMatchModeSelect.value = prefs.mode;
+    els.onlineTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
     els.onlineAlternateStarterToggle.checked = prefs.alternateStarter;
     els.onlineVariantSelect.value = prefs.variant;
     els.localVariantSelect.value = prefs.variant;
@@ -1112,6 +1260,12 @@
       prefs.variant = e.target.value === 'ultimate' ? 'ultimate' : 'classic';
       savePrefs();
       renderVariantSelector();
+    });
+
+    els.onlineTurnTimerSelect.addEventListener('change', (e) => {
+      prefs.turnTimeLimitSec = Number(e.target.value);
+      els.turnTimerSelect.value = String(prefs.turnTimeLimitSec);
+      savePrefs();
     });
 
     els.localVariantSelect.addEventListener('change', (e) => {
@@ -1234,15 +1388,18 @@
         onlineSession.sendNextRound();
         return;
       }
+      resetTurnTimerKey();
       localState = getEngineForVariant(localState.variant).startNextRound(localState);
       render();
     });
 
     els.resetMatchBtn.addEventListener('click', () => {
       if (currentScreen === 'online' && onlineSession) {
+        resetTurnTimerKey();
         onlineSession.sendResetMatch();
         return;
       }
+      resetTurnTimerKey();
       localState = getEngineForVariant(localState.variant).resetMatch(localState);
       render();
     });
@@ -1279,7 +1436,17 @@
     els.matchModeSelect.addEventListener('change', (e) => {
       prefs.mode = e.target.value;
       savePrefs();
+      resetTurnTimerKey();
       localState = createLocalState(localState.variant);
+      render();
+    });
+
+    els.turnTimerSelect.addEventListener('change', (e) => {
+      prefs.turnTimeLimitSec = Number(e.target.value);
+      els.onlineTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
+      savePrefs();
+      resetTurnTimerKey();
+      localState = { ...localState, turnTimeLimitSec: prefs.turnTimeLimitSec };
       render();
     });
 

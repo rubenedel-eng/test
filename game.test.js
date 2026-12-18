@@ -104,3 +104,29 @@ test('Best of 3 mode declares matchWinner after 2 round wins', () => {
   assert.equal(nextMatch.scores.X, 0);
   assert.equal(nextMatch.matchWinner, null);
 });
+
+test('forfeitByTimeout awards win to opponent, blocks moves, and defaults to 120s limit', () => {
+  let state = Engine.createGameState({ mode: 'bo3' });
+  assert.equal(state.turnTimeLimitSec, 120);
+
+  // X moves -> now O's turn
+  state = Engine.makeMove(state, 4).state;
+  assert.equal(state.currentPlayer, 'O');
+
+  // O times out -> X wins round
+  const t1 = Engine.forfeitByTimeout(state);
+  assert.equal(t1.ok, true);
+  state = t1.state;
+  assert.equal(state.winner, 'X');
+  assert.equal(state.winReason, 'timeout');
+  assert.equal(state.timeoutLoser, 'O');
+  assert.equal(state.scores.X, 1);
+  assert.equal(Engine.makeMove(state, 0).ok, false);
+  assert.equal(Engine.forfeitByTimeout(state).ok, false);
+
+  // Next round clears timeout flags
+  state = Engine.startNextRound(state);
+  assert.equal(state.winReason, null);
+  assert.equal(state.timeoutLoser, null);
+});
+

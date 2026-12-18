@@ -22,10 +22,20 @@
     bo5: 3
   };
 
+  const DEFAULT_TURN_TIME_SEC = 120;
+
+  function normalizeTurnTimeSec(val) {
+    if (val === undefined || val === null) return DEFAULT_TURN_TIME_SEC;
+    const num = Number(val);
+    if (!Number.isFinite(num) || num < 0) return DEFAULT_TURN_TIME_SEC;
+    return Math.round(num);
+  }
+
   function createGameState(options = {}) {
     const mode = MATCH_TARGETS[options.mode] !== undefined ? options.mode : 'free';
     const alternateStarter = options.alternateStarter !== undefined ? Boolean(options.alternateStarter) : true;
     const startingPlayer = options.startingPlayer === 'O' ? 'O' : 'X';
+    const turnTimeLimitSec = normalizeTurnTimeSec(options.turnTimeLimitSec);
 
     return {
       board: Array(9).fill(null),
@@ -34,10 +44,13 @@
       currentPlayer: startingPlayer,
       winner: null,
       winningLine: null,
+      winReason: null,
+      timeoutLoser: null,
       isDraw: false,
       round: 1,
       mode,
       alternateStarter,
+      turnTimeLimitSec,
       scores: {
         X: 0,
         O: 0,
@@ -109,12 +122,45 @@
       currentPlayer: nextPlayer,
       winner: evaluation.winner,
       winningLine: evaluation.winningLine,
+      winReason: evaluation.winner ? 'line' : null,
+      timeoutLoser: null,
       isDraw: evaluation.isDraw,
       scores: nextScores,
       matchWinner
     };
 
     return { ok: true, state: nextState };
+  }
+
+  function forfeitByTimeout(state) {
+    if (state.winner || state.isDraw || state.matchWinner) {
+      return { ok: false, reason: 'round_over', state };
+    }
+
+    const loser = state.currentPlayer;
+    const winner = loser === 'X' ? 'O' : 'X';
+    const nextScores = { ...state.scores };
+    nextScores[winner] += 1;
+
+    let matchWinner = state.matchWinner;
+    const target = MATCH_TARGETS[state.mode];
+    if (target && nextScores[winner] >= target) {
+      matchWinner = winner;
+    }
+
+    return {
+      ok: true,
+      state: {
+        ...state,
+        winner,
+        winningLine: null,
+        winReason: 'timeout',
+        timeoutLoser: loser,
+        isDraw: false,
+        scores: nextScores,
+        matchWinner
+      }
+    };
   }
 
   function undoMove(state) {
@@ -158,6 +204,8 @@
       currentPlayer: nextStarter,
       winner: null,
       winningLine: null,
+      winReason: null,
+      timeoutLoser: null,
       isDraw: false,
       round: nextRound
     };
@@ -167,16 +215,19 @@
     return createGameState({
       mode: state.mode,
       alternateStarter: state.alternateStarter,
-      startingPlayer: 'X'
+      startingPlayer: 'X',
+      turnTimeLimitSec: state.turnTimeLimitSec
     });
   }
 
   return {
     WINNING_LINES,
     MATCH_TARGETS,
+    DEFAULT_TURN_TIME_SEC,
     createGameState,
     evaluateBoard,
     makeMove,
+    forfeitByTimeout,
     undoMove,
     startNextRound,
     resetMatch

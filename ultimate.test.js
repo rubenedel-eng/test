@@ -210,3 +210,21 @@ test('startNextRound and resetMatch reset Ultimate state cleanly', () => {
   assert.equal(reset.startingPlayer, 'X');
   assert.deepEqual(reset.scores, { X: 0, O: 0, draws: 0 });
 });
+
+test('Ultimate forfeitByTimeout ends round for active player and locks board', () => {
+  let state = Ultimate.createGameState();
+  assert.equal(state.turnTimeLimitSec, 120);
+  state = Ultimate.makeMove(state, 4, 2).state;
+  assert.equal(state.currentPlayer, 'O');
+  assert.equal(state.activeBoard, 2);
+
+  const res = Ultimate.forfeitByTimeout(state);
+  assert.equal(res.ok, true);
+  assert.equal(res.state.winner, 'X');
+  assert.equal(res.state.winReason, 'timeout');
+  assert.equal(res.state.timeoutLoser, 'O');
+  assert.equal(res.state.activeBoard, null);
+  assert.equal(res.state.scores.X, 1);
+  assert.equal(Ultimate.makeMove(res.state, 2, 0).ok, false);
+});
+

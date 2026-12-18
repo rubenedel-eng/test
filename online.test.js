@@ -159,6 +159,19 @@ test('online Ultimate Tic-Tac-Toe synchronizes variant, forced target board, and
   await waitFor(() => hostSnap.state.boards[2][7] === 'O', 6000, 'host sees O at (2, 7)');
   assert.equal(hostSnap.state.activeBoard, 7);
 
+  // Host times out -> Guest (O) wins round on both clients
+  assert.equal(hostSnap.state.turnTimeLimitSec, 120);
+  assert.equal(guestSnap.state.turnTimeLimitSec, 120);
+  const timeoutRes = host.sendTimeout();
+  assert.equal(timeoutRes.ok, true);
+  await waitFor(
+    () => guestSnap.state.winner === 'O' && guestSnap.state.winReason === 'timeout',
+    6000,
+    'guest receives timeout win'
+  );
+  assert.equal(hostSnap.state.scores.O, 1);
+  assert.equal(guestSnap.state.scores.O, 1);
+
   guest.leave();
   host.leave();
 });

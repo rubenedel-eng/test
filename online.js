@@ -67,7 +67,8 @@
     const initialEngine = variant === 'ultimate' && UltimateEngine ? UltimateEngine : Engine;
     let state = initialEngine.createGameState({
       mode: options.mode || 'free',
-      alternateStarter: options.alternateStarter !== undefined ? options.alternateStarter : true
+      alternateStarter: options.alternateStarter !== undefined ? options.alternateStarter : true,
+      turnTimeLimitSec: options.turnTimeLimitSec
     });
 
     let phase = 'connecting';
@@ -267,6 +268,25 @@
         return;
       }
 
+      if (msg.type === 'timeout') {
+        if (
+          msg.round !== state.round ||
+          msg.moveCount !== state.history.length ||
+          msg.loser !== state.currentPlayer
+        ) {
+          if (role === 'guest') {
+            publishJson({ type: 'sync_request' });
+          }
+          return;
+        }
+        const res = getEngineForState(state).forfeitByTimeout(state);
+        if (res.ok) {
+          state = res.state;
+          notify();
+        }
+        return;
+      }
+
       if (msg.type === 'next_round') {
         if (msg.fromRound === state.round && (state.winner || state.isDraw || state.matchWinner)) {
           state = getEngineForState(state).startNextRound(state);
@@ -411,6 +431,24 @@
       return { ok: true, state };
     }
 
+    function sendTimeout() {
+      if (phase !== 'connected') return { ok: false, reason: 'not_connected' };
+      const loser = state.currentPlayer;
+      const moveCount = state.history.length;
+      const round = state.round;
+      const res = getEngineForState(state).forfeitByTimeout(state);
+      if (!res.ok) return res;
+      state = res.state;
+      publishJson({
+        type: 'timeout',
+        loser,
+        round,
+        moveCount
+      });
+      notify();
+      return { ok: true, state };
+    }
+
     function sendNextRound() {
       if (phase !== 'connected') return false;
       if (!(state.winner || state.isDraw || state.matchWinner)) return false;
@@ -458,6 +496,7 @@
     return {
       start,
       sendMove,
+      sendTimeout,
       sendNextRound,
       sendResetMatch,
       updateName,
