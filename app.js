@@ -65,6 +65,8 @@
     chooseOnlineBtn: document.getElementById('chooseOnlineBtn'),
 
     botSetupView: document.getElementById('botSetupView'),
+    botVariantClassicBtn: document.getElementById('botVariantClassicBtn'),
+    botVariantUltimateBtn: document.getElementById('botVariantUltimateBtn'),
     botPlayerNameInput: document.getElementById('botPlayerNameInput'),
     botDiffEasyBtn: document.getElementById('botDiffEasyBtn'),
     botDiffMediumBtn: document.getElementById('botDiffMediumBtn'),
@@ -146,10 +148,13 @@
     turnTimerTrack: document.getElementById('turnTimerTrack'),
     turnTimerBar: document.getElementById('turnTimerBar'),
 
+    statusBar: document.getElementById('statusBar'),
     statusText: document.getElementById('statusText'),
     roundMeta: document.getElementById('roundMeta'),
     cardX: document.getElementById('cardX'),
     cardO: document.getElementById('cardO'),
+    turnChipX: document.getElementById('turnChipX'),
+    turnChipO: document.getElementById('turnChipO'),
     labelX: document.getElementById('labelX'),
     labelO: document.getElementById('labelO'),
     scoreX: document.getElementById('scoreX'),
@@ -449,6 +454,11 @@
       ? '9×9 Taktik — jeder Zug bestimmt das nächste aktive Teilfeld.'
       : 'Klassisches 3×3-Duell — schnell und direkt.';
 
+    els.botVariantClassicBtn.classList.toggle('active', !isUltimate);
+    els.botVariantClassicBtn.setAttribute('aria-selected', String(!isUltimate));
+    els.botVariantUltimateBtn.classList.toggle('active', isUltimate);
+    els.botVariantUltimateBtn.setAttribute('aria-selected', String(isUltimate));
+
     els.onlineVariantSelect.value = prefs.variant;
     els.localVariantSelect.value = prefs.variant;
   }
@@ -504,18 +514,18 @@
       els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
     } else if (currentScreen === 'bot_setup') {
       els.headerSubtitle.textContent =
-        prefs.variant === 'ultimate' ? 'Ultimate · Gegen Bot' : 'Klassisch · Gegen Bot';
+        prefs.variant === 'ultimate' ? 'Ultimate (9×9) · Gegen Bot' : 'Standard (3×3) · Gegen Bot';
     } else if (currentScreen === 'lobby') {
       els.headerSubtitle.textContent = 'Online-Multiplayer';
     } else if (currentScreen === 'bot') {
-      const varLabel = ultimateMode ? 'Ultimate' : 'Klassisch';
+      const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
       els.headerSubtitle.textContent = `${varLabel} · Gegen ${getBotLabel()}`;
     } else if (currentScreen === 'local') {
       els.headerSubtitle.textContent = ultimateMode
         ? 'Ultimate Tic-Tac-Toe · Lokal'
-        : 'Klassisch · Lokal auf einem Gerät';
+        : 'Standard (3×3) · Lokal auf einem Gerät';
     } else if (currentScreen === 'online' && onlineSnapshot) {
-      const varLabel = ultimateMode ? 'Ultimate' : 'Klassisch';
+      const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
       els.headerSubtitle.textContent = `${varLabel} Online · Raum ${onlineSnapshot.roomCode}`;
     }
   }
@@ -723,14 +733,52 @@
     els.scoreDraw.textContent = state.scores.draws;
 
     const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
-    els.cardX.classList.toggle('active', !roundOver && state.currentPlayer === 'X');
-    els.cardO.classList.toggle('active', !roundOver && state.currentPlayer === 'O');
+    const onlineDisconnected = Boolean(isOnline && onlineSnapshot.phase !== 'connected');
+    const activeTurn = !roundOver && !onlineDisconnected ? state.currentPlayer : '';
+    const winnerSymbol = state.matchWinner || state.winner || '';
+
+    els.cardX.classList.toggle('active', activeTurn === 'X');
+    els.cardO.classList.toggle('active', activeTurn === 'O');
+    els.cardX.classList.toggle('waiting', activeTurn === 'O');
+    els.cardO.classList.toggle('waiting', activeTurn === 'X');
+    els.cardX.classList.toggle('winner-card', winnerSymbol === 'X');
+    els.cardO.classList.toggle('winner-card', winnerSymbol === 'O');
+
+    function updateTurnChip(chipEl, symbol) {
+      chipEl.classList.remove('turn-chip-x', 'turn-chip-o', 'turn-chip-win');
+      if (winnerSymbol === symbol) {
+        chipEl.textContent = state.matchWinner === symbol ? 'CHAMPION' : 'SIEGER';
+        chipEl.classList.add('turn-chip-win');
+        chipEl.classList.remove('hidden');
+        return;
+      }
+      if (activeTurn === symbol) {
+        if (isBot) {
+          chipEl.textContent = symbol === getBotSymbol() ? 'ZIEHT...' : 'DU DRAN';
+        } else if (isOnline) {
+          chipEl.textContent = symbol === onlineSnapshot.mySymbol ? 'DU DRAN' : 'AM ZUG';
+        } else {
+          chipEl.textContent = 'AM ZUG';
+        }
+        chipEl.classList.add(symbol === 'X' ? 'turn-chip-x' : 'turn-chip-o');
+        chipEl.classList.remove('hidden');
+        return;
+      }
+      chipEl.classList.add('hidden');
+    }
+
+    updateTurnChip(els.turnChipX, 'X');
+    updateTurnChip(els.turnChipO, 'O');
+
+    const boardFrameState = winnerSymbol ? 'WIN' : activeTurn;
+    els.classicBoardWrapper.setAttribute('data-active-turn', boardFrameState);
+    els.ultimateBoardWrapper.setAttribute('data-active-turn', boardFrameState);
 
     const target = engine.MATCH_TARGETS[state.mode];
     const modeLabel = target ? ` · Ziel: ${target} Siege` : '';
     els.roundMeta.textContent = `Runde ${state.round}${modeLabel}`;
 
-    if (isUltimate && !roundOver && (!isOnline || onlineSnapshot.phase === 'connected')) {
+    if (isUltimate && !roundOver && !onlineDisconnected) {
       els.ultimateTargetPill.classList.remove('hidden', 'free', 'forced-x', 'forced-o');
       if (state.activeBoard === null) {
         els.ultimateTargetPill.textContent = 'Freie Wahl';
@@ -746,39 +794,47 @@
     if (state.matchWinner) {
       const champ = getPlayerName(state.matchWinner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
-      els.statusText.innerHTML = `<span class="turn-dot win"></span><span>${prefix}<strong>${escapeHtml(champ)} (${state.matchWinner})</strong> gewinnt das Match!</span>`;
+      els.statusBar.setAttribute('data-turn-state', 'win');
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(champ)} (${state.matchWinner})</strong> gewinnt das Match!</span>`;
       els.nextRoundBtn.textContent = 'Neues Match starten';
     } else if (state.winner) {
       const winnerName = getPlayerName(state.winner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
-      els.statusText.innerHTML = `<span class="turn-dot win"></span><span>${prefix}<strong>${escapeHtml(winnerName)} (${state.winner})</strong> gewinnt die Runde!</span>`;
+      els.statusBar.setAttribute('data-turn-state', 'win');
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${state.winner})</strong> gewinnt die Runde!</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (state.isDraw) {
-      els.statusText.innerHTML = `<span class="turn-dot draw"></span><span><strong>Unentschieden!</strong> Keiner gewinnt.</span>`;
+      els.statusBar.setAttribute('data-turn-state', 'draw');
+      els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">=</span><span><strong>Unentschieden!</strong> Keiner gewinnt.</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (isOnline) {
       const activeName = getPlayerName(state.currentPlayer);
-      const dotClass = state.currentPlayer === 'X' ? 'x' : 'o';
-      if (onlineSnapshot.phase !== 'connected') {
-        els.statusText.innerHTML = `<span class="turn-dot draw"></span><span>${escapeHtml(onlineSnapshot.statusMessage)}</span>`;
+      const cls = state.currentPlayer === 'X' ? 'x' : 'o';
+      if (onlineDisconnected) {
+        els.statusBar.setAttribute('data-turn-state', 'draw');
+        els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">…</span><span>${escapeHtml(onlineSnapshot.statusMessage)}</span>`;
       } else if (state.currentPlayer === onlineSnapshot.mySymbol) {
-        els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span><strong>Du bist am Zug (${onlineSnapshot.mySymbol})</strong></span>`;
+        els.statusBar.setAttribute('data-turn-state', cls);
+        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${onlineSnapshot.mySymbol}</span><span><strong>Du bist dran!</strong></span>`;
       } else {
-        els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span>Warte auf <strong>${escapeHtml(activeName)} (${state.currentPlayer})</strong>...</span>`;
+        els.statusBar.setAttribute('data-turn-state', cls);
+        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>${escapeHtml(activeName)}</strong> ist dran...</span>`;
       }
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (isBot) {
-      const dotClass = state.currentPlayer === 'X' ? 'x' : 'o';
+      const cls = state.currentPlayer === 'X' ? 'x' : 'o';
+      els.statusBar.setAttribute('data-turn-state', cls);
       if (state.currentPlayer === getBotSymbol()) {
-        els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span><strong>${escapeHtml(getBotLabel())}</strong> denkt nach...</span>`;
+        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>${escapeHtml(getBotLabel())}</strong> zieht...</span>`;
       } else {
-        els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span><strong>Du (${state.currentPlayer})</strong> bist am Zug</span>`;
+        els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>Du bist dran!</strong></span>`;
       }
       els.nextRoundBtn.textContent = 'Runde neu starten';
     } else {
       const activeName = getPlayerName(state.currentPlayer);
-      const dotClass = state.currentPlayer === 'X' ? 'x' : 'o';
-      els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span><strong>${escapeHtml(activeName)} (${state.currentPlayer})</strong> ist am Zug</span>`;
+      const cls = state.currentPlayer === 'X' ? 'x' : 'o';
+      els.statusBar.setAttribute('data-turn-state', cls);
+      els.statusText.innerHTML = `<span class="turn-badge ${cls} pulse" aria-hidden="true">${state.currentPlayer}</span><span><strong>${escapeHtml(activeName)}</strong> ist dran</span>`;
       els.nextRoundBtn.textContent = 'Runde neu starten';
     }
 
@@ -1476,6 +1532,8 @@
 
     els.variantClassicBtn.addEventListener('click', () => setVariant('classic'));
     els.variantUltimateBtn.addEventListener('click', () => setVariant('ultimate'));
+    els.botVariantClassicBtn.addEventListener('click', () => setVariant('classic'));
+    els.botVariantUltimateBtn.addEventListener('click', () => setVariant('ultimate'));
 
     els.chooseBotBtn.addEventListener('click', () => {
       setScreen('bot_setup');

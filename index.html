@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tic-Tac-Toe — Klassisch &amp; Ultimate</title>
   <meta name="description" content="Spiele Tic-Tac-Toe klassisch (3x3) oder als Ultimate Tic-Tac-Toe (9x9) lokal zu zweit oder im Online-Multiplayer." />
-  <link rel="stylesheet" href="styles.css?v=20261218e" />
+  <link rel="stylesheet" href="styles.css?v=20261218f" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -74,8 +74,8 @@
       <div class="variant-card" aria-label="Spielvariante wählen">
         <div class="variant-segmented" role="tablist" aria-label="Spielvariante">
           <button id="variantClassicBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-variant="classic">
-            <span class="variant-tab-title">Klassisch</span>
-            <span class="variant-tab-sub">3×3 Feld</span>
+            <span class="variant-tab-title">Standard</span>
+            <span class="variant-tab-sub">Klassisch 3×3</span>
           </button>
           <button id="variantUltimateBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-variant="ultimate">
             <span class="variant-tab-title">Ultimate</span>
@@ -98,7 +98,7 @@
           </div>
           <div class="mode-body">
             <span class="mode-title">Gegen Bot spielen</span>
-            <span class="mode-desc">Einzelspieler in Leicht, Mittel oder Schwer</span>
+            <span class="mode-desc">Standard (3×3) oder Ultimate — Leicht, Mittel, Schwer</span>
           </div>
           <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
@@ -137,6 +137,20 @@
     <!-- VIEW 1B: BOT SETUP -->
     <section id="botSetupView" class="lobby-view hidden" aria-label="Bot-Spiel konfigurieren">
       <div class="lobby-card">
+        <div class="field-group">
+          <label>Spielvariante</label>
+          <div class="variant-segmented" role="tablist" aria-label="Bot Spielvariante">
+            <button id="botVariantClassicBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-variant="classic">
+              <span class="variant-tab-title">Standard</span>
+              <span class="variant-tab-sub">Klassisch 3×3</span>
+            </button>
+            <button id="botVariantUltimateBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-variant="ultimate">
+              <span class="variant-tab-title">Ultimate</span>
+              <span class="variant-tab-sub">9×9 Taktik</span>
+            </button>
+          </div>
+        </div>
+
         <div class="field-group">
           <label for="botPlayerNameInput">Dein Spielername</label>
           <input id="botPlayerNameInput" type="text" maxlength="18" value="Du" placeholder="Du" />
@@ -218,7 +232,7 @@
             <div class="field-group">
               <label for="onlineVariantSelect">Variante</label>
               <select id="onlineVariantSelect">
-                <option value="classic">Klassisch (3×3)</option>
+                <option value="classic">Standard (Klassisch 3×3)</option>
                 <option value="ultimate">Ultimate Tic-Tac-Toe</option>
               </select>
             </div>
@@ -332,7 +346,7 @@
           <div class="field-group">
             <label for="localVariantSelect">Variante</label>
             <select id="localVariantSelect">
-              <option value="classic">Klassisch (3×3)</option>
+              <option value="classic">Standard (Klassisch 3×3)</option>
               <option value="ultimate">Ultimate Tic-Tac-Toe</option>
             </select>
           </div>
@@ -369,6 +383,7 @@
             <span id="labelX" class="player-name">Spieler 1</span>
           </div>
           <div id="scoreX" class="score-value">0</div>
+          <span id="turnChipX" class="turn-chip turn-chip-x">AM ZUG</span>
         </div>
 
         <div class="score-card draws">
@@ -378,19 +393,20 @@
           <div id="scoreDraw" class="score-value">0</div>
         </div>
 
-        <div id="cardO" class="score-card player-o">
+        <div id="cardO" class="score-card player-o waiting">
           <div class="score-card-top">
             <span class="badge badge-o" aria-hidden="true">O</span>
             <span id="labelO" class="player-name">Spieler 2</span>
           </div>
           <div id="scoreO" class="score-value">0</div>
+          <span id="turnChipO" class="turn-chip turn-chip-o hidden">AM ZUG</span>
         </div>
       </section>
 
-      <section class="status-bar" aria-live="polite">
+      <section id="statusBar" class="status-bar" data-turn-state="x" aria-live="polite">
         <div id="statusText" class="status-text">
-          <span class="turn-dot x"></span>
-          <span><strong>Spieler 1 (X)</strong> ist am Zug</span>
+          <span class="turn-badge x pulse" aria-hidden="true">X</span>
+          <span><strong>Spieler 1</strong> ist dran</span>
         </div>
         <div class="status-right">
           <span id="turnTimerPill" class="timer-pill" aria-label="Verbleibende Zugzeit" title="Verbleibende Zeit für diesen Zug">
@@ -479,13 +495,13 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218e"></script>
-  <script src="ultimate.js?v=20261218e"></script>
-  <script src="bot.js?v=20261218e"></script>
-  <script src="jsqr.min.js?v=20261218e"></script>
-  <script src="qr.js?v=20261218e"></script>
-  <script src="mqtt-ws.js?v=20261218e"></script>
-  <script src="online.js?v=20261218e"></script>
-  <script src="app.js?v=20261218e"></script>
+  <script src="game.js?v=20261218f"></script>
+  <script src="ultimate.js?v=20261218f"></script>
+  <script src="bot.js?v=20261218f"></script>
+  <script src="jsqr.min.js?v=20261218f"></script>
+  <script src="qr.js?v=20261218f"></script>
+  <script src="mqtt-ws.js?v=20261218f"></script>
+  <script src="online.js?v=20261218f"></script>
+  <script src="app.js?v=20261218f"></script>
 </body>
 </html>
