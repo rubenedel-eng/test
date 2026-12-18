@@ -414,4 +414,89 @@ test('online Mühle synchronizes variant, placement, mill formation, and capture
   host.leave();
 });
 
+test('online session exchanges Elo ratings and synchronizes live profile updates', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of set) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  let hostSnap = null;
+  let guestSnap = null;
+  const host = Online.createOnlineSession({
+    role: 'host',
+    roomCode: 'ELO123',
+    playerName: 'Anna',
+    playerElo: 1340,
+    playerGames: 14,
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      hostSnap = s;
+    }
+  });
+  host.start();
+
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode: 'ELO123',
+    playerName: 'Ben',
+    playerElo: 1180,
+    playerGames: 4,
+    clientFactory: createMockClient,
+    onUpdate: (s) => {
+      guestSnap = s;
+    }
+  });
+  guest.start();
+
+  assert.equal(hostSnap.hostElo, 1340);
+  assert.equal(hostSnap.guestElo, 1180);
+  assert.equal(hostSnap.hostGames, 14);
+  assert.equal(hostSnap.guestGames, 4);
+  assert.equal(guestSnap.hostElo, 1340);
+  assert.equal(guestSnap.guestElo, 1180);
+
+  host.updateProfile({ name: 'Anna Pro', elo: 1358, games: 15 });
+  assert.equal(guestSnap.hostName, 'Anna Pro');
+  assert.equal(guestSnap.hostElo, 1358);
+  assert.equal(guestSnap.hostGames, 15);
+
+  guest.updateName('Benny');
+  assert.equal(hostSnap.guestName, 'Benny');
+  assert.equal(hostSnap.guestElo, 1180);
+
+  guest.leave();
+  host.leave();
+});
+
+
 

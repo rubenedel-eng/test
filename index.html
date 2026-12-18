@@ -10,7 +10,7 @@
   <meta id="themeColorMeta" name="theme-color" content="#161514" />
   <title>Spiele-Hub — Tic-Tac-Toe, Vier Gewinnt &amp; Mühle</title>
   <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9), Vier Gewinnt (7×6) oder Mühle gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261218l" />
+  <link rel="stylesheet" href="styles.css?v=20261218m" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -27,6 +27,12 @@
         </div>
       </div>
       <div class="header-actions">
+        <button id="profileSettingsBtn" class="icon-btn" type="button" aria-label="Profil und Einstellungen öffnen" title="Profil & Einstellungen">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </button>
         <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="Dark Mode umschalten" aria-pressed="true" title="Dark / Light Mode">
           <svg id="themeIconSun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="5"></circle>
@@ -333,9 +339,19 @@
     <!-- VIEW 2: ONLINE LOBBY -->
     <section id="onlineLobbyView" class="lobby-view hidden" aria-label="Online Multiplayer Lobby">
       <div class="lobby-card">
-        <div class="field-group">
-          <label for="onlineNameInput">Dein Spielername</label>
-          <input id="onlineNameInput" type="text" maxlength="18" value="Spieler" placeholder="Dein Name" />
+        <div class="lobby-profile-row">
+          <div class="field-group lobby-name-field">
+            <label for="onlineNameInput">Dein Spielername</label>
+            <input id="onlineNameInput" type="text" maxlength="18" value="Spieler" placeholder="Dein Name" />
+          </div>
+          <div class="lobby-elo-box" aria-label="Dein Online-Elo">
+            <span class="lobby-elo-label">Online-Elo</span>
+            <div class="lobby-elo-main">
+              <strong id="lobbyEloValue">1200</strong>
+              <span id="lobbyEloRank" class="lobby-elo-rank">Amateur</span>
+            </div>
+            <span id="lobbyEloRecord" class="lobby-elo-record">0 S · 0 U · 0 N</span>
+          </div>
         </div>
       </div>
 
@@ -515,6 +531,10 @@
             <span id="badgeX" class="badge badge-x" aria-hidden="true">X</span>
             <span id="labelX" class="player-name">Spieler 1</span>
           </div>
+          <div id="eloRowX" class="score-elo hidden" aria-label="Elo Spieler 1">
+            <span id="eloValueX">1200</span>
+            <span id="eloDeltaX" class="elo-delta hidden"></span>
+          </div>
           <div id="scoreX" class="score-value">0</div>
           <span id="turnChipX" class="turn-chip turn-chip-x">AM ZUG</span>
         </div>
@@ -530,6 +550,10 @@
           <div class="score-card-top">
             <span id="badgeO" class="badge badge-o" aria-hidden="true">O</span>
             <span id="labelO" class="player-name">Spieler 2</span>
+          </div>
+          <div id="eloRowO" class="score-elo hidden" aria-label="Elo Spieler 2">
+            <span id="eloValueO">1200</span>
+            <span id="eloDeltaO" class="elo-delta hidden"></span>
           </div>
           <div id="scoreO" class="score-value">0</div>
           <span id="turnChipO" class="turn-chip turn-chip-o hidden">AM ZUG</span>
@@ -663,15 +687,86 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218l"></script>
-  <script src="ultimate.js?v=20261218l"></script>
-  <script src="connect4.js?v=20261218l"></script>
-  <script src="muehle.js?v=20261218l"></script>
-  <script src="bot.js?v=20261218l"></script>
-  <script src="jsqr.min.js?v=20261218l"></script>
-  <script src="qr.js?v=20261218l"></script>
-  <script src="mqtt-ws.js?v=20261218l"></script>
-  <script src="online.js?v=20261218l"></script>
-  <script src="app.js?v=20261218l"></script>
+  <!-- PROFIL & EINSTELLUNGEN MODAL -->
+  <div id="profileSettingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileSettingsTitle">
+    <div class="modal-card profile-modal-card">
+      <div class="modal-header">
+        <h3 id="profileSettingsTitle">Profil &amp; Einstellungen</h3>
+        <button id="closeProfileSettingsBtn" class="icon-btn" type="button" aria-label="Schließen">✕</button>
+      </div>
+
+      <form id="globalPlayerNameForm" class="profile-section profile-name-form">
+        <div class="field-group">
+          <label for="globalPlayerNameInput">Dein Spielername</label>
+          <div class="profile-name-row">
+            <input id="globalPlayerNameInput" type="text" maxlength="18" placeholder="Dein Name" autocomplete="nickname" />
+            <button id="saveGlobalNameBtn" class="btn btn-primary" type="submit">Speichern</button>
+          </div>
+          <p id="globalNameHint" class="profile-hint">Gilt für Online, gegen Bots und als Spieler 1 lokal.</p>
+        </div>
+      </form>
+
+      <div class="profile-section profile-elo-panel" aria-label="Online-Elo Übersicht">
+        <div class="profile-elo-top">
+          <div>
+            <span class="profile-elo-kicker">Online-Elo (Schach-System)</span>
+            <div class="profile-elo-big">
+              <strong id="profileEloValue">1200</strong>
+              <span id="profileEloDelta" class="elo-delta hidden"></span>
+            </div>
+          </div>
+          <span id="profileEloRank" class="profile-rank-pill">Amateur</span>
+        </div>
+
+        <div class="profile-elo-stats">
+          <div class="profile-stat">
+            <span class="profile-stat-val" id="profileStatGames">0</span>
+            <span class="profile-stat-lbl">Spiele</span>
+          </div>
+          <div class="profile-stat">
+            <span class="profile-stat-val stat-win" id="profileStatWins">0</span>
+            <span class="profile-stat-lbl">Siege</span>
+          </div>
+          <div class="profile-stat">
+            <span class="profile-stat-val" id="profileStatDraws">0</span>
+            <span class="profile-stat-lbl">Remis</span>
+          </div>
+          <div class="profile-stat">
+            <span class="profile-stat-val stat-loss" id="profileStatLosses">0</span>
+            <span class="profile-stat-lbl">Nied.</span>
+          </div>
+          <div class="profile-stat">
+            <span class="profile-stat-val" id="profileStatPeak">1200</span>
+            <span class="profile-stat-lbl">Bestwert</span>
+          </div>
+        </div>
+
+        <div id="profileHistoryWrap" class="profile-history-wrap hidden">
+          <span class="profile-history-title">Letzte Online-Partien</span>
+          <ul id="profileEloHistory" class="profile-history-list"></ul>
+        </div>
+
+        <p class="profile-hint">Wird nur bei Online-Partien berechnet (Start 1200, im Browser gespeichert).</p>
+        <button id="resetEloBtn" class="btn btn-ghost btn-full profile-reset-btn" type="button">Elo zurücksetzen</button>
+      </div>
+
+      <div class="profile-section profile-quick-row">
+        <button id="profileThemeToggleBtn" class="btn btn-secondary" type="button">Dark Mode: An</button>
+        <button id="profileSoundToggleBtn" class="btn btn-secondary" type="button">Sound: An</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js?v=20261218m"></script>
+  <script src="ultimate.js?v=20261218m"></script>
+  <script src="connect4.js?v=20261218m"></script>
+  <script src="muehle.js?v=20261218m"></script>
+  <script src="elo.js?v=20261218m"></script>
+  <script src="bot.js?v=20261218m"></script>
+  <script src="jsqr.min.js?v=20261218m"></script>
+  <script src="qr.js?v=20261218m"></script>
+  <script src="mqtt-ws.js?v=20261218m"></script>
+  <script src="online.js?v=20261218m"></script>
+  <script src="app.js?v=20261218m"></script>
 </body>
 </html>

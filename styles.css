@@ -3182,6 +3182,319 @@ kbd {
   .game-view .keyboard-hint {
     display: none;
   }
+
+  .game-view .score-elo {
+    margin-top: 0;
+    font-size: 0.68rem;
+  }
+}
+
+/* ==================== ELO & PROFIL / EINSTELLUNGEN ==================== */
+
+.lobby-profile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.lobby-name-field {
+  min-width: 0;
+}
+
+.lobby-elo-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 7px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  white-space: nowrap;
+}
+
+.lobby-elo-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lobby-elo-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.lobby-elo-main strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.lobby-elo-rank {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.lobby-elo-record {
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.score-elo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: -2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.elo-delta {
+  font-size: 0.68rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 6px;
+  line-height: 1.25;
+}
+
+.elo-delta.pos {
+  background: var(--win-bg);
+  color: var(--win-color);
+}
+
+.elo-delta.neg {
+  background: var(--x-bg);
+  color: var(--x-color);
+}
+
+.elo-delta.even {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.profile-modal-card {
+  max-width: 400px;
+  align-items: stretch;
+  text-align: left;
+  gap: 14px;
+}
+
+.profile-section {
+  width: 100%;
+}
+
+.profile-name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-name-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-name-row .btn {
+  flex-shrink: 0;
+  padding: 9px 14px;
+}
+
+.profile-hint {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.profile-hint.saved {
+  color: var(--win-color);
+  font-weight: 600;
+}
+
+.profile-elo-panel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-elo-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.profile-elo-kicker {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.profile-elo-big {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.profile-elo-big strong {
+  font-size: 1.65rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.profile-rank-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.profile-elo-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.profile-stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.profile-stat-val {
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-stat-val.stat-win {
+  color: var(--win-color);
+}
+
+.profile-stat-val.stat-loss {
+  color: var(--x-color);
+}
+
+.profile-stat-lbl {
+  font-size: 0.63rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.profile-history-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.profile-history-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.profile-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.profile-history-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.76rem;
+}
+
+.profile-history-opp {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.profile-history-game {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.profile-reset-btn {
+  padding: 7px 10px;
+  font-size: 0.78rem;
+}
+
+.profile-reset-btn.confirm-state {
+  color: var(--x-color);
+  border-color: var(--x-color);
+}
+
+.profile-quick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.profile-quick-row .btn {
+  padding: 9px 10px;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 440px) {
+  .lobby-profile-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .lobby-elo-box {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .profile-elo-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

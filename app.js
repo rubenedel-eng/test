@@ -3,10 +3,12 @@
   const UltimateEngine = window.UltimateTicTacToeEngine;
   const Connect4Engine = window.Connect4Engine;
   const MuehleEngine = window.MuehleEngine;
+  const Elo = window.KurzduellElo;
   const Bot = window.TicTacToeBot;
   const Online = window.TicTacToeOnline;
   const QR = window.TicTacToeQR;
   const STORAGE_KEY = 'ttt_local_duel_prefs_v1';
+  const ELO_STORAGE_KEY = 'ttt_online_elo_v1';
 
   const BOT_DIFF_META = {
     easy: {
@@ -58,6 +60,7 @@
     backToMenuBtn: document.getElementById('backToMenuBtn'),
     headerTitle: document.getElementById('headerTitle'),
     headerSubtitle: document.getElementById('headerSubtitle'),
+    profileSettingsBtn: document.getElementById('profileSettingsBtn'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
     themeIconSun: document.getElementById('themeIconSun'),
     themeIconMoon: document.getElementById('themeIconMoon'),
@@ -212,6 +215,33 @@
     cardO: document.getElementById('cardO'),
     badgeX: document.getElementById('badgeX'),
     badgeO: document.getElementById('badgeO'),
+    eloRowX: document.getElementById('eloRowX'),
+    eloRowO: document.getElementById('eloRowO'),
+    eloValueX: document.getElementById('eloValueX'),
+    eloValueO: document.getElementById('eloValueO'),
+    eloDeltaX: document.getElementById('eloDeltaX'),
+    eloDeltaO: document.getElementById('eloDeltaO'),
+    lobbyEloValue: document.getElementById('lobbyEloValue'),
+    lobbyEloRank: document.getElementById('lobbyEloRank'),
+    lobbyEloRecord: document.getElementById('lobbyEloRecord'),
+    profileSettingsModal: document.getElementById('profileSettingsModal'),
+    closeProfileSettingsBtn: document.getElementById('closeProfileSettingsBtn'),
+    globalPlayerNameForm: document.getElementById('globalPlayerNameForm'),
+    globalPlayerNameInput: document.getElementById('globalPlayerNameInput'),
+    globalNameHint: document.getElementById('globalNameHint'),
+    profileEloValue: document.getElementById('profileEloValue'),
+    profileEloDelta: document.getElementById('profileEloDelta'),
+    profileEloRank: document.getElementById('profileEloRank'),
+    profileStatGames: document.getElementById('profileStatGames'),
+    profileStatWins: document.getElementById('profileStatWins'),
+    profileStatDraws: document.getElementById('profileStatDraws'),
+    profileStatLosses: document.getElementById('profileStatLosses'),
+    profileStatPeak: document.getElementById('profileStatPeak'),
+    profileHistoryWrap: document.getElementById('profileHistoryWrap'),
+    profileEloHistory: document.getElementById('profileEloHistory'),
+    resetEloBtn: document.getElementById('resetEloBtn'),
+    profileThemeToggleBtn: document.getElementById('profileThemeToggleBtn'),
+    profileSoundToggleBtn: document.getElementById('profileSoundToggleBtn'),
     turnChipX: document.getElementById('turnChipX'),
     turnChipO: document.getElementById('turnChipO'),
     labelX: document.getElementById('labelX'),
@@ -239,6 +269,12 @@
   let muehleIntroKey = '';
   let muehleBannerTimer = null;
   let prefs = loadPrefs();
+  let eloProfile = loadEloProfile();
+  let appliedEloRoundKeys = new Set();
+  let lastRoundEloResult = null;
+  let eloResetArmed = false;
+  let eloResetTimer = null;
+  let globalNameHintTimer = null;
   let activeBotHumanSymbol = prefs.botHumanSymbol === 'O' ? 'O' : 'X';
   let currentScreen = 'game_select'; // 'game_select' | 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
   let localState = createLocalState(prefs.variant);
@@ -253,6 +289,57 @@
   let turnTimerKey = '';
   let botMoveTimeout = null;
   let audioCtx = null;
+
+  function loadEloProfile() {
+    if (!Elo) {
+      return {
+        rating: 1200,
+        peakRating: 1200,
+        games: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        lastDelta: null,
+        history: []
+      };
+    }
+    try {
+      const raw = localStorage.getItem(ELO_STORAGE_KEY);
+      if (!raw) return Elo.createProfile();
+      return Elo.createProfile(JSON.parse(raw));
+    } catch {
+      return Elo.createProfile();
+    }
+  }
+
+  function saveEloProfile() {
+    try {
+      localStorage.setItem(ELO_STORAGE_KEY, JSON.stringify(eloProfile));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function getGameShortLabel(variant) {
+    if (variant === 'ultimate') return 'Ultimate TTT';
+    if (variant === 'connect4') return 'Vier Gewinnt';
+    if (variant === 'muehle') return 'Mühle';
+    return 'Tic-Tac-Toe';
+  }
+
+  function setDeltaChip(el, delta) {
+    if (!el || !Elo) return;
+    el.classList.remove('pos', 'neg', 'even', 'hidden');
+    if (delta === null || delta === undefined) {
+      el.classList.add('hidden');
+      return;
+    }
+    const d = Math.round(Number(delta) || 0);
+    el.textContent = Elo.formatDelta(d);
+    if (d > 0) el.classList.add('pos');
+    else if (d < 0) el.classList.add('neg');
+    else el.classList.add('even');
+  }
 
   function loadPrefs() {
     const defaults = {
@@ -851,6 +938,7 @@
     onlineSnapshot = null;
     prevOnlineMoveKey = '';
     lastRenderedQrRoom = '';
+    lastRoundEloResult = null;
     closeQrShareModal();
     closeQrScanner();
   }
@@ -1862,6 +1950,36 @@
     els.scoreO.textContent = state.scores.O;
     els.scoreDraw.textContent = state.scores.draws;
 
+    if (els.eloRowX && els.eloRowO && Elo) {
+      els.eloRowX.classList.toggle('hidden', !isOnline);
+      els.eloRowO.classList.toggle('hidden', !isOnline);
+      if (isOnline) {
+        const res = lastRoundEloResult;
+        const matchKey = getCompletedEloRoundKey(onlineSnapshot);
+        const showDelta = Boolean(res && matchKey && res.roundKey === matchKey);
+        const displayX = showDelta
+          ? res.mySymbol === 'X'
+            ? res.myAfter
+            : res.oppAfter
+          : onlineSnapshot.hostElo ?? 1200;
+        const displayO = showDelta
+          ? res.mySymbol === 'O'
+            ? res.myAfter
+            : res.oppAfter
+          : onlineSnapshot.guestElo ?? 1200;
+        els.eloValueX.textContent = `Elo ${displayX}`;
+        els.eloValueO.textContent = `Elo ${displayO}`;
+        setDeltaChip(
+          els.eloDeltaX,
+          showDelta ? (res.mySymbol === 'X' ? res.myDelta : res.oppDelta) : null
+        );
+        setDeltaChip(
+          els.eloDeltaO,
+          showDelta ? (res.mySymbol === 'O' ? res.myDelta : res.oppDelta) : null
+        );
+      }
+    }
+
     const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
     const onlineDisconnected = Boolean(isOnline && onlineSnapshot.phase !== 'connected');
     const activeTurn = !roundOver && !onlineDisconnected ? state.currentPlayer : '';
@@ -1932,17 +2050,22 @@
         ? ' (< 3 Steine beim Gegner)'
         : '';
 
+    const activeEloSuffix =
+      isOnline && Elo && lastRoundEloResult && lastRoundEloResult.roundKey === getCompletedEloRoundKey(onlineSnapshot)
+        ? ` · Elo: ${lastRoundEloResult.myBefore} → ${lastRoundEloResult.myAfter} (${Elo.formatDelta(lastRoundEloResult.myDelta)})`
+        : '';
+
     if (state.matchWinner) {
       const champ = getPlayerName(state.matchWinner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
       els.statusBar.setAttribute('data-turn-state', 'win');
-      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(champ)} (${getSymbolLabel(state.matchWinner)})</strong> gewinnt das Match!</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(champ)} (${getSymbolLabel(state.matchWinner)})</strong> gewinnt das Match!${activeEloSuffix}</span>`;
       els.nextRoundBtn.textContent = 'Neues Match starten';
     } else if (state.winner) {
       const winnerName = getPlayerName(state.winner);
       const prefix = state.winReason === 'timeout' ? 'Zeit abgelaufen! ' : '';
       els.statusBar.setAttribute('data-turn-state', 'win');
-      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${getSymbolLabel(state.winner)})</strong> gewinnt${winReasonSuffix}!</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge win" aria-hidden="true">✓</span><span>${prefix}<strong>${escapeHtml(winnerName)} (${getSymbolLabel(state.winner)})</strong> gewinnt${winReasonSuffix}!${activeEloSuffix}</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (state.isDraw) {
       const drawDesc =
@@ -1952,7 +2075,7 @@
           ? '50 Züge ohne Schlagen.'
           : 'Keiner gewinnt.';
       els.statusBar.setAttribute('data-turn-state', 'draw');
-      els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">=</span><span><strong>Unentschieden!</strong> ${drawDesc}</span>`;
+      els.statusText.innerHTML = `<span class="turn-badge draw" aria-hidden="true">=</span><span><strong>Unentschieden!</strong> ${drawDesc}${activeEloSuffix}</span>`;
       els.nextRoundBtn.textContent = 'Nächste Runde';
     } else if (isOnline) {
       const activeName = getPlayerName(state.currentPlayer);
@@ -2214,17 +2337,189 @@
     els.themeToggleBtn.setAttribute('aria-pressed', String(isDark));
     els.themeIconSun.classList.toggle('hidden', !isDark);
     els.themeIconMoon.classList.toggle('hidden', isDark);
+    if (els.profileThemeToggleBtn) {
+      els.profileThemeToggleBtn.textContent = `Dark Mode: ${isDark ? 'An' : 'Aus'}`;
+    }
   }
 
   function renderSoundToggle() {
     els.soundToggleBtn.setAttribute('aria-pressed', String(prefs.soundEnabled));
     els.soundIconOn.classList.toggle('hidden', !prefs.soundEnabled);
     els.soundIconOff.classList.toggle('hidden', prefs.soundEnabled);
+    if (els.profileSoundToggleBtn) {
+      els.profileSoundToggleBtn.textContent = `Sound: ${prefs.soundEnabled ? 'An' : 'Aus'}`;
+    }
+  }
+
+  function renderEloUi() {
+    if (!Elo) return;
+    const rank = Elo.getRankLabel(eloProfile.rating);
+    const recordText = `${eloProfile.wins} S · ${eloProfile.draws} U · ${eloProfile.losses} N`;
+
+    if (els.lobbyEloValue) els.lobbyEloValue.textContent = String(eloProfile.rating);
+    if (els.lobbyEloRank) els.lobbyEloRank.textContent = rank;
+    if (els.lobbyEloRecord) els.lobbyEloRecord.textContent = recordText;
+
+    if (els.profileEloValue) els.profileEloValue.textContent = String(eloProfile.rating);
+    if (els.profileEloRank) els.profileEloRank.textContent = rank;
+    setDeltaChip(els.profileEloDelta, eloProfile.lastDelta);
+    if (els.profileStatGames) els.profileStatGames.textContent = String(eloProfile.games);
+    if (els.profileStatWins) els.profileStatWins.textContent = String(eloProfile.wins);
+    if (els.profileStatDraws) els.profileStatDraws.textContent = String(eloProfile.draws);
+    if (els.profileStatLosses) els.profileStatLosses.textContent = String(eloProfile.losses);
+    if (els.profileStatPeak) els.profileStatPeak.textContent = String(eloProfile.peakRating);
+
+    if (els.profileHistoryWrap && els.profileEloHistory) {
+      const items = (eloProfile.history || []).slice(0, 6);
+      els.profileHistoryWrap.classList.toggle('hidden', items.length === 0);
+      els.profileEloHistory.innerHTML = items
+        .map((entry) => {
+          const d = Math.round(Number(entry.delta) || 0);
+          const dCls = d > 0 ? 'pos' : d < 0 ? 'neg' : 'even';
+          const outcomeTag = entry.outcome === 'win' ? 'Sieg' : entry.outcome === 'draw' ? 'Remis' : 'Nied.';
+          return `<li class="profile-history-item">
+            <span class="profile-history-opp">${escapeHtml(outcomeTag)} vs. ${escapeHtml(entry.opponentName || 'Gegner')}</span>
+            <span class="profile-history-game">${escapeHtml(getGameShortLabel(entry.variant))}</span>
+            <span class="elo-delta ${dCls}">${Elo.formatDelta(d)}</span>
+          </li>`;
+        })
+        .join('');
+    }
+  }
+
+  function disarmEloReset() {
+    eloResetArmed = false;
+    if (eloResetTimer) {
+      clearTimeout(eloResetTimer);
+      eloResetTimer = null;
+    }
+    if (els.resetEloBtn) {
+      els.resetEloBtn.textContent = 'Elo zurücksetzen';
+      els.resetEloBtn.classList.remove('confirm-state');
+    }
+  }
+
+  function openProfileSettings() {
+    if (!els.profileSettingsModal) return;
+    if (els.globalPlayerNameInput) {
+      els.globalPlayerNameInput.value = prefs.onlineName || prefs.botPlayerName || prefs.nameX || 'Spieler';
+    }
+    if (els.globalNameHint) {
+      els.globalNameHint.textContent = 'Gilt für Online, gegen Bots und als Spieler 1 lokal.';
+      els.globalNameHint.classList.remove('saved');
+    }
+    disarmEloReset();
+    renderEloUi();
+    els.profileSettingsModal.classList.remove('hidden');
+  }
+
+  function closeProfileSettings() {
+    if (!els.profileSettingsModal) return;
+    disarmEloReset();
+    els.profileSettingsModal.classList.add('hidden');
+  }
+
+  function applyGlobalPlayerName(rawName, showFeedback = true) {
+    const clean = String(rawName || '').trim().slice(0, 18) || 'Spieler';
+    prefs.onlineName = clean;
+    prefs.botPlayerName = clean;
+    prefs.nameX = clean;
+    savePrefs();
+
+    if (els.onlineNameInput) els.onlineNameInput.value = clean;
+    if (els.botPlayerNameInput) els.botPlayerNameInput.value = clean;
+    if (els.playerXNameInput) els.playerXNameInput.value = clean;
+    if (els.globalPlayerNameInput) els.globalPlayerNameInput.value = clean;
+
+    if (onlineSession && typeof onlineSession.updateProfile === 'function') {
+      onlineSession.updateProfile({ name: clean, elo: eloProfile.rating, games: eloProfile.games });
+    }
+
+    if (showFeedback && els.globalNameHint) {
+      if (globalNameHintTimer) clearTimeout(globalNameHintTimer);
+      els.globalNameHint.textContent = `Gespeichert als „${clean}“.`;
+      els.globalNameHint.classList.add('saved');
+      globalNameHintTimer = setTimeout(() => {
+        if (els.globalNameHint) {
+          els.globalNameHint.textContent = 'Gilt für Online, gegen Bots und als Spieler 1 lokal.';
+          els.globalNameHint.classList.remove('saved');
+        }
+        globalNameHintTimer = null;
+      }, 2000);
+    }
+
+    render();
+  }
+
+  function getCompletedEloRoundKey(snap) {
+    if (!snap || !snap.state) return '';
+    const st = snap.state;
+    const outcome = st.matchWinner || st.winner || (st.isDraw ? 'draw' : '');
+    if (!outcome) return '';
+    return `${snap.roomCode}:${st.variant || 'classic'}:${st.round}:${outcome}:${st.history.length}:${st.winReason || ''}`;
+  }
+
+  function maybeApplyOnlineElo(snap) {
+    if (!Elo || !snap || !snap.state) return;
+    const roundKey = getCompletedEloRoundKey(snap);
+    if (!roundKey) {
+      lastRoundEloResult = null;
+      return;
+    }
+    if (appliedEloRoundKeys.has(roundKey)) return;
+    appliedEloRoundKeys.add(roundKey);
+
+    const st = snap.state;
+    const mySym = snap.mySymbol;
+    const winner = st.winner || st.matchWinner || null;
+    const outcome = winner === mySym ? 'win' : winner ? 'loss' : 'draw';
+    const oppElo = mySym === 'X' ? snap.guestElo ?? 1200 : snap.hostElo ?? 1200;
+    const oppGames = mySym === 'X' ? snap.guestGames ?? 0 : snap.hostGames ?? 0;
+    const oppName = mySym === 'X' ? snap.guestName : snap.hostName;
+
+    const myBefore = eloProfile.rating;
+    const myGamesBefore = eloProfile.games;
+    const pairCalc = Elo.calculateMatchUpdate(
+      myBefore,
+      oppElo,
+      outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0,
+      myGamesBefore,
+      oppGames
+    );
+
+    const updated = Elo.applyResultToProfile(eloProfile, oppElo, outcome, {
+      variant: st.variant || 'classic',
+      opponentName: oppName,
+      opponentGames: oppGames,
+      reason: st.winReason || st.drawReason || null
+    });
+    eloProfile = updated.profile;
+    saveEloProfile();
+
+    lastRoundEloResult = {
+      roundKey,
+      mySymbol: mySym,
+      myBefore,
+      myAfter: updated.after,
+      myDelta: updated.delta,
+      oppBefore: pairCalc.oldRatingB,
+      oppAfter: pairCalc.newRatingB,
+      oppDelta: pairCalc.deltaB
+    };
+
+    if (onlineSession && typeof onlineSession.updateProfile === 'function') {
+      setTimeout(() => {
+        if (onlineSession) {
+          onlineSession.updateProfile({ elo: eloProfile.rating, games: eloProfile.games });
+        }
+      }, 0);
+    }
   }
 
   function render() {
     renderTheme();
     renderSoundToggle();
+    renderEloUi();
     renderVariantSelector();
     renderBotSetup();
     renderHeaderAndViews();
@@ -2307,6 +2602,10 @@
       prevOnlineMoveKey = nextKey;
     } else {
       prevOnlineMoveKey = nextKey;
+    }
+
+    if (snap.phase === 'connected' || currentScreen === 'online') {
+      maybeApplyOnlineElo(snap);
     }
 
     render();
@@ -2578,6 +2877,8 @@
       role: 'host',
       variant: getEffectiveVariant(),
       playerName: myName,
+      playerElo: eloProfile.rating,
+      playerGames: eloProfile.games,
       mode: els.onlineMatchModeSelect.value,
       starterMode: prefs.starterMode,
       turnTimeLimitSec: prefs.turnTimeLimitSec,
@@ -2606,6 +2907,8 @@
       role: 'guest',
       roomCode: code,
       playerName: myName,
+      playerElo: eloProfile.rating,
+      playerGames: eloProfile.games,
       onUpdate: handleOnlineUpdate
     });
     onlineSnapshot = onlineSession.getSnapshot();
@@ -3076,6 +3379,58 @@
       savePrefs();
     });
 
+    if (els.profileSettingsBtn) {
+      els.profileSettingsBtn.addEventListener('click', openProfileSettings);
+    }
+    if (els.closeProfileSettingsBtn) {
+      els.closeProfileSettingsBtn.addEventListener('click', closeProfileSettings);
+    }
+    if (els.profileSettingsModal) {
+      els.profileSettingsModal.addEventListener('click', (e) => {
+        if (e.target === els.profileSettingsModal) closeProfileSettings();
+      });
+    }
+    if (els.globalPlayerNameForm) {
+      els.globalPlayerNameForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        applyGlobalPlayerName(els.globalPlayerNameInput.value, true);
+      });
+    }
+    if (els.profileThemeToggleBtn) {
+      els.profileThemeToggleBtn.addEventListener('click', () => {
+        prefs.theme = prefs.theme === 'light' ? 'dark' : 'light';
+        savePrefs();
+        renderTheme();
+      });
+    }
+    if (els.profileSoundToggleBtn) {
+      els.profileSoundToggleBtn.addEventListener('click', () => {
+        prefs.soundEnabled = !prefs.soundEnabled;
+        savePrefs();
+        renderSoundToggle();
+      });
+    }
+    if (els.resetEloBtn && Elo) {
+      els.resetEloBtn.addEventListener('click', () => {
+        if (!eloResetArmed) {
+          eloResetArmed = true;
+          els.resetEloBtn.textContent = 'Wirklich auf 1200 zurücksetzen?';
+          els.resetEloBtn.classList.add('confirm-state');
+          eloResetTimer = setTimeout(disarmEloReset, 4000);
+          return;
+        }
+        eloProfile = Elo.createProfile();
+        appliedEloRoundKeys.clear();
+        lastRoundEloResult = null;
+        saveEloProfile();
+        disarmEloReset();
+        if (onlineSession && typeof onlineSession.updateProfile === 'function') {
+          onlineSession.updateProfile({ elo: eloProfile.rating, games: eloProfile.games });
+        }
+        render();
+      });
+    }
+
     els.cells.forEach((cell) => {
       cell.addEventListener('click', () => {
         const idx = Number(cell.dataset.index);
@@ -3284,6 +3639,7 @@
       if (e.key === 'Escape') {
         closeQrShareModal();
         closeQrScanner();
+        closeProfileSettings();
         if (muehleSelectedNode >= 0) {
           muehleSelectedNode = -1;
           if (isMuehleActive()) renderBoard();

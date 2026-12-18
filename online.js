@@ -78,8 +78,16 @@
     const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {};
 
     let myName = (options.playerName || (role === 'host' ? 'Spieler 1' : 'Spieler 2')).trim();
+    let myElo = Number.isFinite(Number(options.playerElo)) ? Math.round(Number(options.playerElo)) : 1200;
+    let myGames = Number.isFinite(Number(options.playerGames))
+      ? Math.max(0, Math.floor(Number(options.playerGames)))
+      : 0;
     let hostName = role === 'host' ? myName : 'Host';
     let guestName = role === 'guest' ? myName : 'Gast';
+    let hostElo = role === 'host' ? myElo : 1200;
+    let guestElo = role === 'guest' ? myElo : 1200;
+    let hostGames = role === 'host' ? myGames : 0;
+    let guestGames = role === 'guest' ? myGames : 0;
     let guestId = null;
 
     const initialEngine = getEngineForVariant(variant);
@@ -114,6 +122,10 @@
         errorMessage,
         hostName,
         guestName,
+        hostElo,
+        guestElo,
+        hostGames,
+        guestGames,
         opponentConnected,
         state
       };
@@ -186,7 +198,7 @@
           notify();
           return;
         }
-        publishJson({ type: 'hello', name: myName });
+        publishJson({ type: 'hello', name: myName, elo: myElo, games: myGames });
       };
       tryHello();
       helloRetryTimer = setInterval(tryHello, 1500);
@@ -201,6 +213,8 @@
         if (!guestId || guestId === msg.senderId || !opponentConnected) {
           guestId = msg.senderId;
           guestName = (msg.name || 'Spieler 2').trim() || 'Spieler 2';
+          if (Number.isFinite(Number(msg.elo))) guestElo = Math.round(Number(msg.elo));
+          if (Number.isFinite(Number(msg.games))) guestGames = Math.max(0, Math.floor(Number(msg.games)));
           opponentConnected = true;
           phase = 'connected';
           errorMessage = null;
@@ -210,6 +224,10 @@
             guestId,
             hostName,
             guestName,
+            hostElo,
+            guestElo,
+            hostGames,
+            guestGames,
             state
           });
           startHeartbeat();
@@ -228,6 +246,10 @@
         }
         hostName = (msg.hostName || 'Spieler 1').trim() || 'Spieler 1';
         guestName = myName;
+        if (Number.isFinite(Number(msg.hostElo))) hostElo = Math.round(Number(msg.hostElo));
+        if (Number.isFinite(Number(msg.hostGames))) hostGames = Math.max(0, Math.floor(Number(msg.hostGames)));
+        guestElo = myElo;
+        guestGames = myGames;
         state = msg.state;
         opponentConnected = true;
         phase = 'connected';
@@ -259,11 +281,25 @@
 
       if (msg.type === 'name_update') {
         const clean = (msg.name || '').trim();
+        let changed = false;
         if (clean) {
           if (role === 'host') guestName = clean;
           else hostName = clean;
-          notify();
+          changed = true;
         }
+        if (Number.isFinite(Number(msg.elo))) {
+          const eloVal = Math.round(Number(msg.elo));
+          if (role === 'host') guestElo = eloVal;
+          else hostElo = eloVal;
+          changed = true;
+        }
+        if (Number.isFinite(Number(msg.games))) {
+          const gVal = Math.max(0, Math.floor(Number(msg.games)));
+          if (role === 'host') guestGames = gVal;
+          else hostGames = gVal;
+          changed = true;
+        }
+        if (changed) notify();
         return;
       }
 
@@ -329,6 +365,10 @@
           type: 'sync',
           hostName,
           guestName,
+          hostElo,
+          guestElo,
+          hostGames,
+          guestGames,
           state
         });
         return;
@@ -338,6 +378,10 @@
         state = msg.state;
         if (msg.hostName) hostName = msg.hostName;
         if (msg.guestName) guestName = msg.guestName;
+        if (Number.isFinite(Number(msg.hostElo))) hostElo = Math.round(Number(msg.hostElo));
+        if (Number.isFinite(Number(msg.guestElo))) guestElo = Math.round(Number(msg.guestElo));
+        if (Number.isFinite(Number(msg.hostGames))) hostGames = Math.max(0, Math.floor(Number(msg.hostGames)));
+        if (Number.isFinite(Number(msg.guestGames))) guestGames = Math.max(0, Math.floor(Number(msg.guestGames)));
         notify();
         return;
       }
@@ -500,12 +544,28 @@
     }
 
     function updateName(newName) {
-      const clean = (newName || '').trim() || (role === 'host' ? 'Spieler 1' : 'Spieler 2');
-      myName = clean;
-      if (role === 'host') hostName = clean;
-      else guestName = clean;
+      updateProfile({ name: newName });
+    }
+
+    function updateProfile({ name, elo, games } = {}) {
+      if (name !== undefined) {
+        const clean = (name || '').trim() || (role === 'host' ? 'Spieler 1' : 'Spieler 2');
+        myName = clean;
+        if (role === 'host') hostName = clean;
+        else guestName = clean;
+      }
+      if (Number.isFinite(Number(elo))) {
+        myElo = Math.round(Number(elo));
+        if (role === 'host') hostElo = myElo;
+        else guestElo = myElo;
+      }
+      if (Number.isFinite(Number(games))) {
+        myGames = Math.max(0, Math.floor(Number(games)));
+        if (role === 'host') hostGames = myGames;
+        else guestGames = myGames;
+      }
       if (phase === 'connected') {
-        publishJson({ type: 'name_update', name: clean });
+        publishJson({ type: 'name_update', name: myName, elo: myElo, games: myGames });
       }
       notify();
     }
@@ -530,6 +590,7 @@
       sendNextRound,
       sendResetMatch,
       updateName,
+      updateProfile,
       leave,
       getSnapshot: snapshot
     };
