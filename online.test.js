@@ -107,3 +107,59 @@ test('full 2-player online match synchronization over live broker', async () => 
 
   host.leave();
 });
+
+test('online Ultimate Tic-Tac-Toe synchronizes variant, forced target board, and moves', async () => {
+  const roomCode = Online.generateRoomCode(6);
+  let hostSnap = null;
+  let guestSnap = null;
+
+  const host = Online.createOnlineSession({
+    role: 'host',
+    variant: 'ultimate',
+    roomCode,
+    playerName: 'Clara',
+    mode: 'free',
+    onUpdate: (snap) => {
+      hostSnap = snap;
+    }
+  });
+
+  host.start();
+  await waitFor(() => hostSnap && hostSnap.phase === 'waiting', 10000, 'ultimate host waiting');
+
+  const guest = Online.createOnlineSession({
+    role: 'guest',
+    roomCode,
+    playerName: 'David',
+    onUpdate: (snap) => {
+      guestSnap = snap;
+    }
+  });
+
+  guest.start();
+  await waitFor(
+    () => hostSnap?.phase === 'connected' && guestSnap?.phase === 'connected',
+    10000,
+    'ultimate both connected'
+  );
+
+  assert.equal(guestSnap.state.variant, 'ultimate');
+  assert.equal(guestSnap.state.activeBoard, null);
+
+  // Host (X) plays (4, 2) -> forces Guest (O) into board 2
+  assert.equal(host.sendMove(4, 2).ok, true);
+  await waitFor(() => guestSnap.state.boards[4][2] === 'X', 6000, 'guest sees X at (4, 2)');
+  assert.equal(guestSnap.state.activeBoard, 2);
+
+  // Guest cannot play in wrong board (e.g. board 0)
+  assert.equal(guest.sendMove(0, 0).ok, false);
+
+  // Guest plays (2, 7) -> forces Host into board 7
+  assert.equal(guest.sendMove(2, 7).ok, true);
+  await waitFor(() => hostSnap.state.boards[2][7] === 'O', 6000, 'host sees O at (2, 7)');
+  assert.equal(hostSnap.state.activeBoard, 7);
+
+  guest.leave();
+  host.leave();
+});
+

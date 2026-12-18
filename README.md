@@ -1,17 +1,16 @@
-# Tic-Tac-Toe — Lokal & Online Multiplayer
+# Tic-Tac-Toe — Klassisch & Ultimate
 
-Ein vollständiges Tic-Tac-Toe-Spiel für zwei Personen – mit **Startmenü**, **lokalem 2-Spieler-Modus** (am selben Gerät) und **Online-Multiplayer** über Raumcode oder Einladungslink.
+Ein vollständiges Tic-Tac-Toe-Spiel für zwei Personen – spielbar als **Klassisch (3×3)** und **Ultimate Tic-Tac-Toe (9×9)**, jeweils **lokal am selben Gerät** oder im **Online-Multiplayer** über Raumcode und Einladungslink.
 
 ## Funktionen
 
-- **Startmenü**: Direkte Auswahl zwischen **Lokal spielen** und **Online Multiplayer** (Dark Mode standardmäßig aktiv, jederzeit umschaltbar).
-- **Online Multiplayer**:
-  - **Raum erstellen (Spieler X)**: Generiert einen 6-stelligen Raumcode sowie einen direkt teilbaren Einladungslink (`?room=...`).
-  - **Raum beitreten (Spieler O)**: Beitritt über Code oder Einladungslink, automatische Zug-Synchronisation, Best-of-3/5-Unterstützung und Verbindungsanzeige.
-- **Lokal spielen**:
-  - **2-Spieler-Hotseat** auf demselben Laptop mit animierten `X`- und `O`-Symbolen, Hover-Vorschau und Gewinnlinie.
-  - **Zug zurück (Undo)** via Button oder `Strg+Z` / `Cmd+Z`.
-- **Komfort**: Anpassbare Spielernamen, optionaler Startspieler-Wechsel pro Runde, Tastatursteuerung (`1`–`9`, `Leertaste`) und abschaltbare Web-Audio-Soundeffekte.
+- **Startmenü mit Variantenwahl**: Direkt im Startmenü zwischen **Klassisch (3×3)** und **Ultimate (9×9 Taktik)** wählen und anschließend **Lokal spielen** oder **Online Multiplayer** starten.
+- **Ultimate Tic-Tac-Toe (9×9)**:
+  - 3×3-Makro-Board mit 9 eingebetteten 3×3-Mikro-Boards (81 Zellen).
+  - **Zug-Zwang & Freie Wahl**: Jeder Zug bestimmt über seine lokale Position das nächste aktive Mikro-Board. Ist dieses bereits gewonnen oder voll, gilt automatisch **Freie Wahl** auf alle offenen Teilfelder.
+  - Klare visuelle Hervorhebung von aktivem Zielfeld, letztem Zug, gewonnenen/unentschiedenen Teilfeldern und Makro-Gewinnlinie.
+- **Online Multiplayer**: Raum erstellen (6-stelliger Code + Einladungslink `?room=...`), beitreten und in Echtzeit in beiden Varianten spielen.
+- **Lokal spielen**: 2-Spieler-Hotseat mit Spielernamen, *Zug zurück* (`Strg+Z` / `Cmd+Z`), Best-of-3/5, Tastatursteuerung (`1`–`9` im Klassik-Modus, `Leertaste` für nächste Runde), Dark/Light Mode und Soundeffekten.
 
 ## Starten & Testen
 
@@ -24,5 +23,5 @@ python3 -m http.server 8080
 Alle automatisierten Tests ausführen:
 
 ```bash
-node --test game.test.js mqtt-ws.test.js online.test.js
+node --test game.test.js ultimate.test.js mqtt-ws.test.js online.test.js
 ```

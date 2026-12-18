@@ -1,16 +1,28 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./game.js'), require('./mqtt-ws.js'));
+    module.exports = factory(
+      require('./game.js'),
+      require('./ultimate.js'),
+      require('./mqtt-ws.js')
+    );
   } else {
-    root.TicTacToeOnline = factory(root.TicTacToeEngine, root.MqttWsClient);
+    root.TicTacToeOnline = factory(
+      root.TicTacToeEngine,
+      root.UltimateTicTacToeEngine,
+      root.MqttWsClient
+    );
   }
-})(typeof self !== 'undefined' ? self : this, function (Engine, MqttWs) {
+})(typeof self !== 'undefined' ? self : this, function (Engine, UltimateEngine, MqttWs) {
   const DEFAULT_BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt'
   ];
   const TOPIC_PREFIX = 'ttt-rubenedel-v1/';
   const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  function getEngineForState(state) {
+    return state && state.variant === 'ultimate' && UltimateEngine ? UltimateEngine : Engine;
+  }
 
   function generateRoomCode(length = 6) {
     let code = '';
@@ -29,6 +41,7 @@
 
   function createOnlineSession(options = {}) {
     const role = options.role === 'guest' ? 'guest' : 'host';
+    const variant = options.variant === 'ultimate' ? 'ultimate' : 'classic';
     const mySymbol = role === 'host' ? 'X' : 'O';
     const opponentSymbol = role === 'host' ? 'O' : 'X';
     const roomCode =
@@ -51,7 +64,8 @@
     let guestName = role === 'guest' ? myName : 'Gast';
     let guestId = null;
 
-    let state = Engine.createGameState({
+    const initialEngine = variant === 'ultimate' && UltimateEngine ? UltimateEngine : Engine;
+    let state = initialEngine.createGameState({
       mode: options.mode || 'free',
       alternateStarter: options.alternateStarter !== undefined ? options.alternateStarter : true
     });
@@ -241,7 +255,11 @@
           }
           return;
         }
-        const res = Engine.makeMove(state, msg.index);
+        const activeEngine = getEngineForState(state);
+        const res =
+          state.variant === 'ultimate'
+            ? activeEngine.makeMove(state, msg.boardIndex, msg.cellIndex)
+            : activeEngine.makeMove(state, msg.index);
         if (res.ok) {
           state = res.state;
           notify();
@@ -251,7 +269,7 @@
 
       if (msg.type === 'next_round') {
         if (msg.fromRound === state.round && (state.winner || state.isDraw || state.matchWinner)) {
-          state = Engine.startNextRound(state);
+          state = getEngineForState(state).startNextRound(state);
           notify();
         }
         return;
@@ -260,7 +278,7 @@
       if (msg.type === 'reset_match') {
         if (msg.resetId && seenResetIds.has(msg.resetId)) return;
         if (msg.resetId) seenResetIds.add(msg.resetId);
-        state = Engine.resetMatch(state);
+        state = getEngineForState(state).resetMatch(state);
         notify();
         return;
       }
@@ -359,21 +377,36 @@
       client.connect();
     }
 
-    function sendMove(index) {
+    function sendMove(arg1, arg2) {
       if (phase !== 'connected' || state.currentPlayer !== mySymbol) {
         return { ok: false, reason: 'not_your_turn' };
       }
       const prevMoveCount = state.history.length;
-      const res = Engine.makeMove(state, index);
+      const activeEngine = getEngineForState(state);
+      const isUltimate = state.variant === 'ultimate';
+      const res = isUltimate
+        ? activeEngine.makeMove(state, arg1, arg2)
+        : activeEngine.makeMove(state, arg1);
       if (!res.ok) return res;
       state = res.state;
-      publishJson({
-        type: 'move',
-        symbol: mySymbol,
-        index,
-        round: state.round,
-        moveCount: prevMoveCount
-      });
+      publishJson(
+        isUltimate
+          ? {
+              type: 'move',
+              symbol: mySymbol,
+              boardIndex: arg1,
+              cellIndex: arg2,
+              round: state.round,
+              moveCount: prevMoveCount
+            }
+          : {
+              type: 'move',
+              symbol: mySymbol,
+              index: arg1,
+              round: state.round,
+              moveCount: prevMoveCount
+            }
+      );
       notify();
       return { ok: true, state };
     }
@@ -382,7 +415,7 @@
       if (phase !== 'connected') return false;
       if (!(state.winner || state.isDraw || state.matchWinner)) return false;
       const fromRound = state.round;
-      state = Engine.startNextRound(state);
+      state = getEngineForState(state).startNextRound(state);
       publishJson({ type: 'next_round', fromRound });
       notify();
       return true;
@@ -392,7 +425,7 @@
       if (phase !== 'connected' && role !== 'host') return false;
       const resetId = `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       seenResetIds.add(resetId);
-      state = Engine.resetMatch(state);
+      state = getEngineForState(state).resetMatch(state);
       publishJson({ type: 'reset_match', resetId });
       notify();
       return true;

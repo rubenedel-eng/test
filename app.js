@@ -1,5 +1,6 @@
 (function () {
-  const Engine = window.TicTacToeEngine;
+  const ClassicEngine = window.TicTacToeEngine;
+  const UltimateEngine = window.UltimateTicTacToeEngine;
   const Online = window.TicTacToeOnline;
   const STORAGE_KEY = 'ttt_local_duel_prefs_v1';
 
@@ -14,7 +15,20 @@
     '2,4,6': [272, 28, 28, 272]
   };
 
+  const BOARD_POSITION_NAMES = [
+    'Oben Links',
+    'Oben Mitte',
+    'Oben Rechts',
+    'Mitte Links',
+    'Zentrum',
+    'Mitte Rechts',
+    'Unten Links',
+    'Unten Mitte',
+    'Unten Rechts'
+  ];
+
   const els = {
+    appShell: document.getElementById('appShell'),
     backToMenuBtn: document.getElementById('backToMenuBtn'),
     headerSubtitle: document.getElementById('headerSubtitle'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
@@ -26,12 +40,16 @@
     settingsToggleBtn: document.getElementById('settingsToggleBtn'),
 
     startMenuView: document.getElementById('startMenuView'),
+    variantClassicBtn: document.getElementById('variantClassicBtn'),
+    variantUltimateBtn: document.getElementById('variantUltimateBtn'),
+    variantHint: document.getElementById('variantHint'),
     chooseLocalBtn: document.getElementById('chooseLocalBtn'),
     chooseOnlineBtn: document.getElementById('chooseOnlineBtn'),
 
     onlineLobbyView: document.getElementById('onlineLobbyView'),
     onlineNameInput: document.getElementById('onlineNameInput'),
     lobbySetupPanels: document.getElementById('lobbySetupPanels'),
+    onlineVariantSelect: document.getElementById('onlineVariantSelect'),
     onlineMatchModeSelect: document.getElementById('onlineMatchModeSelect'),
     onlineAlternateStarterToggle: document.getElementById('onlineAlternateStarterToggle'),
     createRoomBtn: document.getElementById('createRoomBtn'),
@@ -56,13 +74,22 @@
     settingsPanel: document.getElementById('settingsPanel'),
     playerXNameInput: document.getElementById('playerXNameInput'),
     playerONameInput: document.getElementById('playerONameInput'),
+    localVariantSelect: document.getElementById('localVariantSelect'),
     matchModeSelect: document.getElementById('matchModeSelect'),
     alternateStarterToggle: document.getElementById('alternateStarterToggle'),
 
+    classicBoardWrapper: document.getElementById('classicBoardWrapper'),
     board: document.getElementById('board'),
     cells: Array.from(document.querySelectorAll('.cell')),
     winLineSvg: document.getElementById('winLineSvg'),
     winLine: document.getElementById('winLine'),
+
+    ultimateBoardWrapper: document.getElementById('ultimateBoardWrapper'),
+    ultimateBoard: document.getElementById('ultimateBoard'),
+    ultimateWinLineSvg: document.getElementById('ultimateWinLineSvg'),
+    ultimateWinLine: document.getElementById('ultimateWinLine'),
+    ultimateTargetPill: document.getElementById('ultimateTargetPill'),
+
     statusText: document.getElementById('statusText'),
     roundMeta: document.getElementById('roundMeta'),
     cardX: document.getElementById('cardX'),
@@ -75,15 +102,14 @@
     controlsBar: document.getElementById('controlsBar'),
     undoBtn: document.getElementById('undoBtn'),
     nextRoundBtn: document.getElementById('nextRoundBtn'),
-    resetMatchBtn: document.getElementById('resetMatchBtn')
+    resetMatchBtn: document.getElementById('resetMatchBtn'),
+    keyboardHint: document.getElementById('keyboardHint')
   };
 
+  let microBoardRefs = [];
   let prefs = loadPrefs();
   let currentScreen = 'menu'; // 'menu' | 'lobby' | 'local' | 'online'
-  let localState = Engine.createGameState({
-    mode: prefs.mode,
-    alternateStarter: prefs.alternateStarter
-  });
+  let localState = createLocalState(prefs.variant);
   let onlineSession = null;
   let onlineSnapshot = null;
   let prevOnlineMoveKey = '';
@@ -94,6 +120,7 @@
       nameX: 'Spieler 1',
       nameO: 'Spieler 2',
       onlineName: 'Spieler',
+      variant: 'classic',
       mode: 'free',
       alternateStarter: true,
       soundEnabled: true,
@@ -102,7 +129,12 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaults;
-      return { ...defaults, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return {
+        ...defaults,
+        ...parsed,
+        variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic'
+      };
     } catch {
       return defaults;
     }
@@ -114,6 +146,18 @@
     } catch {
       // Ignore storage errors
     }
+  }
+
+  function getEngineForVariant(variant) {
+    return variant === 'ultimate' ? UltimateEngine : ClassicEngine;
+  }
+
+  function createLocalState(variant) {
+    const engine = getEngineForVariant(variant);
+    return engine.createGameState({
+      mode: prefs.mode,
+      alternateStarter: prefs.alternateStarter
+    });
   }
 
   function escapeHtml(str) {
@@ -189,6 +233,11 @@
     return localState;
   }
 
+  function isUltimateActive() {
+    const state = getActiveState();
+    return (currentScreen === 'local' || currentScreen === 'online') && state.variant === 'ultimate';
+  }
+
   function getPlayerName(symbol) {
     if (currentScreen === 'online' && onlineSnapshot) {
       return symbol === 'X' ? onlineSnapshot.hostName : onlineSnapshot.guestName;
@@ -214,11 +263,58 @@
     `;
   }
 
+  function buildUltimateBoardDom() {
+    els.ultimateBoard.innerHTML = '';
+    microBoardRefs = [];
+
+    for (let b = 0; b < 9; b++) {
+      const microEl = document.createElement('div');
+      microEl.className = 'micro-board';
+      microEl.dataset.board = String(b);
+
+      const cellsGrid = document.createElement('div');
+      cellsGrid.className = 'micro-cells';
+
+      const cellEls = [];
+      for (let c = 0; c < 9; c++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'u-cell';
+        btn.dataset.board = String(b);
+        btn.dataset.cell = String(c);
+        btn.setAttribute(
+          'aria-label',
+          `Teilfeld ${BOARD_POSITION_NAMES[b]}, Feld ${BOARD_POSITION_NAMES[c]}`
+        );
+        cellsGrid.appendChild(btn);
+        cellEls.push(btn);
+      }
+
+      const overlayEl = document.createElement('div');
+      overlayEl.className = 'micro-overlay hidden';
+      overlayEl.setAttribute('aria-hidden', 'true');
+
+      microEl.appendChild(cellsGrid);
+      microEl.appendChild(overlayEl);
+      els.ultimateBoard.appendChild(microEl);
+
+      microBoardRefs.push({
+        microEl,
+        overlayEl,
+        cells: cellEls,
+        overlayValue: ''
+      });
+    }
+  }
+
   function setScreen(nextScreen) {
     if (currentScreen === 'online' || currentScreen === 'lobby') {
       if (nextScreen === 'menu' || nextScreen === 'local') {
         cleanupOnlineSession();
       }
+    }
+    if (nextScreen === 'local') {
+      localState = createLocalState(prefs.variant);
     }
     currentScreen = nextScreen;
     if (nextScreen !== 'local') {
@@ -237,6 +333,20 @@
     prevOnlineMoveKey = '';
   }
 
+  function renderVariantSelector() {
+    const isUltimate = prefs.variant === 'ultimate';
+    els.variantClassicBtn.classList.toggle('active', !isUltimate);
+    els.variantClassicBtn.setAttribute('aria-selected', String(!isUltimate));
+    els.variantUltimateBtn.classList.toggle('active', isUltimate);
+    els.variantUltimateBtn.setAttribute('aria-selected', String(isUltimate));
+    els.variantHint.textContent = isUltimate
+      ? '9×9 Taktik — jeder Zug bestimmt das nächste aktive Teilfeld.'
+      : 'Klassisches 3×3-Duell — schnell und direkt.';
+
+    els.onlineVariantSelect.value = prefs.variant;
+    els.localVariantSelect.value = prefs.variant;
+  }
+
   function renderHeaderAndViews() {
     els.startMenuView.classList.toggle('hidden', currentScreen !== 'menu');
     els.onlineLobbyView.classList.toggle('hidden', currentScreen !== 'lobby');
@@ -245,14 +355,22 @@
     els.backToMenuBtn.classList.toggle('hidden', currentScreen === 'menu');
     els.settingsToggleBtn.classList.toggle('hidden', currentScreen !== 'local');
 
+    const ultimateMode = isUltimateActive();
+    els.appShell.classList.toggle('ultimate-mode', ultimateMode);
+    els.classicBoardWrapper.classList.toggle('hidden', ultimateMode);
+    els.ultimateBoardWrapper.classList.toggle('hidden', !ultimateMode);
+
     if (currentScreen === 'menu') {
       els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
     } else if (currentScreen === 'lobby') {
       els.headerSubtitle.textContent = 'Online-Multiplayer';
     } else if (currentScreen === 'local') {
-      els.headerSubtitle.textContent = 'Lokal zu zweit auf einem Gerät';
+      els.headerSubtitle.textContent = ultimateMode
+        ? 'Ultimate Tic-Tac-Toe · Lokal'
+        : 'Klassisch · Lokal auf einem Gerät';
     } else if (currentScreen === 'online' && onlineSnapshot) {
-      els.headerSubtitle.textContent = `Online-Duell · Raum ${onlineSnapshot.roomCode}`;
+      const varLabel = ultimateMode ? 'Ultimate' : 'Klassisch';
+      els.headerSubtitle.textContent = `${varLabel} Online · Raum ${onlineSnapshot.roomCode}`;
     }
   }
 
@@ -306,14 +424,8 @@
     }
   }
 
-  function renderBoard() {
-    const state = getActiveState();
-    const isOnline = currentScreen === 'online' && onlineSnapshot;
+  function renderClassicBoard(state, canActOnline) {
     const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
-    const canActOnline =
-      !isOnline ||
-      (onlineSnapshot.phase === 'connected' && state.currentPlayer === onlineSnapshot.mySymbol);
-
     els.board.setAttribute('data-turn', !roundOver && canActOnline ? state.currentPlayer : '');
 
     els.cells.forEach((cell, idx) => {
@@ -350,9 +462,104 @@
     }
   }
 
+  function renderUltimateBoard(state, canActOnline) {
+    const roundOver = Boolean(state.winner || state.isDraw || state.matchWinner);
+    const turn = !roundOver && canActOnline ? state.currentPlayer : '';
+    els.ultimateBoard.setAttribute('data-turn', turn);
+
+    for (let b = 0; b < 9; b++) {
+      const ref = microBoardRefs[b];
+      const microStatus = state.microWinners[b];
+      const isDecided = microStatus !== null;
+      const isTarget = !roundOver && (state.activeBoard === null || state.activeBoard === b) && !isDecided;
+      const isPlayable = isTarget && canActOnline;
+      const isDimmed = !roundOver && !isDecided && state.activeBoard !== null && state.activeBoard !== b;
+      const isMacroWin = state.winningLine ? state.winningLine.includes(b) : false;
+
+      ref.microEl.setAttribute('data-turn', state.currentPlayer);
+      ref.microEl.classList.toggle('targeted', !roundOver && state.activeBoard === b && !isDecided);
+      ref.microEl.classList.toggle('free-target', !roundOver && state.activeBoard === null && !isDecided);
+      ref.microEl.classList.toggle('playable', isPlayable);
+      ref.microEl.classList.toggle('dimmed', isDimmed);
+      ref.microEl.classList.toggle('decided-x', microStatus === 'X');
+      ref.microEl.classList.toggle('decided-o', microStatus === 'O');
+      ref.microEl.classList.toggle('decided-d', microStatus === 'D');
+      ref.microEl.classList.toggle('macro-win', isMacroWin);
+
+      if (isDecided) {
+        if (ref.overlayValue !== microStatus) {
+          if (microStatus === 'X' || microStatus === 'O') {
+            ref.overlayEl.innerHTML = createMarkSvg(microStatus);
+          } else {
+            ref.overlayEl.innerHTML = '<span class="micro-overlay-draw">–</span>';
+          }
+          ref.overlayValue = microStatus;
+        }
+        ref.overlayEl.classList.remove('hidden');
+      } else {
+        if (ref.overlayValue !== '') {
+          ref.overlayEl.innerHTML = '';
+          ref.overlayValue = '';
+        }
+        ref.overlayEl.classList.add('hidden');
+      }
+
+      for (let c = 0; c < 9; c++) {
+        const cellEl = ref.cells[c];
+        const value = state.boards[b][c];
+        const existingValue = cellEl.dataset.value || '';
+
+        if (value && existingValue !== value) {
+          cellEl.innerHTML = createMarkSvg(value);
+          cellEl.dataset.value = value;
+        } else if (!value && existingValue !== '') {
+          cellEl.innerHTML = '';
+          cellEl.dataset.value = '';
+        }
+
+        const isLast =
+          state.lastMove && state.lastMove.boardIndex === b && state.lastMove.cellIndex === c;
+        cellEl.classList.toggle('last-move', Boolean(isLast));
+        cellEl.disabled = Boolean(value) || !isPlayable;
+        cellEl.dataset.preview = value || !isPlayable ? '' : state.currentPlayer;
+      }
+    }
+
+    if (state.winningLine) {
+      const key = state.winningLine.join(',');
+      const coords = LINE_COORDS[key];
+      if (coords) {
+        els.ultimateWinLine.setAttribute('x1', coords[0]);
+        els.ultimateWinLine.setAttribute('y1', coords[1]);
+        els.ultimateWinLine.setAttribute('x2', coords[2]);
+        els.ultimateWinLine.setAttribute('y2', coords[3]);
+        els.ultimateWinLineSvg.classList.add('visible');
+      }
+    } else {
+      els.ultimateWinLineSvg.classList.remove('visible');
+    }
+  }
+
+  function renderBoard() {
+    const state = getActiveState();
+    const isOnline = currentScreen === 'online' && onlineSnapshot;
+    const canActOnline =
+      !isOnline ||
+      (onlineSnapshot.phase === 'connected' && state.currentPlayer === onlineSnapshot.mySymbol);
+
+    if (state.variant === 'ultimate') {
+      renderUltimateBoard(state, canActOnline);
+    } else {
+      renderClassicBoard(state, canActOnline);
+    }
+  }
+
   function renderStatusAndScores() {
     const state = getActiveState();
     const isOnline = currentScreen === 'online' && onlineSnapshot;
+    const isUltimate = state.variant === 'ultimate';
+    const engine = getEngineForVariant(state.variant);
+
     const nameX = getPlayerName('X');
     const nameO = getPlayerName('O');
 
@@ -366,9 +573,22 @@
     els.cardX.classList.toggle('active', !roundOver && state.currentPlayer === 'X');
     els.cardO.classList.toggle('active', !roundOver && state.currentPlayer === 'O');
 
-    const target = Engine.MATCH_TARGETS[state.mode];
+    const target = engine.MATCH_TARGETS[state.mode];
     const modeLabel = target ? ` · Ziel: ${target} Siege` : '';
     els.roundMeta.textContent = `Runde ${state.round}${modeLabel}`;
+
+    if (isUltimate && !roundOver && (!isOnline || onlineSnapshot.phase === 'connected')) {
+      els.ultimateTargetPill.classList.remove('hidden', 'free', 'forced-x', 'forced-o');
+      if (state.activeBoard === null) {
+        els.ultimateTargetPill.textContent = 'Freie Wahl';
+        els.ultimateTargetPill.classList.add('free');
+      } else {
+        els.ultimateTargetPill.textContent = BOARD_POSITION_NAMES[state.activeBoard];
+        els.ultimateTargetPill.classList.add(state.currentPlayer === 'X' ? 'forced-x' : 'forced-o');
+      }
+    } else {
+      els.ultimateTargetPill.classList.add('hidden');
+    }
 
     if (state.matchWinner) {
       const champ = getPlayerName(state.matchWinner);
@@ -408,6 +628,15 @@
       els.nextRoundBtn.disabled = false;
       els.resetMatchBtn.disabled = false;
     }
+
+    if (isUltimate) {
+      els.keyboardHint.innerHTML = isOnline
+        ? 'Dein Zug bestimmt das nächste aktive Teilfeld. <kbd>Leertaste</kbd> startet nach Rundenende die nächste Runde.'
+        : 'Dein Zug bestimmt das nächste aktive Teilfeld. <kbd>Strg+Z</kbd> macht den letzten Zug rückgängig, <kbd>Leertaste</kbd> startet die nächste Runde.';
+    } else {
+      els.keyboardHint.innerHTML =
+        'Tipp: Du kannst auch die Tasten <kbd>1</kbd>–<kbd>9</kbd> für die Felder und <kbd>Leertaste</kbd> für die nächste Runde nutzen.';
+    }
   }
 
   function renderTheme() {
@@ -427,6 +656,7 @@
   function render() {
     renderTheme();
     renderSoundToggle();
+    renderVariantSelector();
     renderHeaderAndViews();
     renderLobby();
     if (currentScreen === 'local' || currentScreen === 'online') {
@@ -436,10 +666,18 @@
     }
   }
 
+  function getOnlineMoveKey(state) {
+    if (state.variant === 'ultimate') {
+      const lm = state.lastMove;
+      return `${state.round}:${state.history.length}:${lm ? `${lm.boardIndex}-${lm.cellIndex}` : ''}`;
+    }
+    return `${state.round}:${state.history.join(',')}`;
+  }
+
   function handleOnlineUpdate(snap) {
     const prevKey = prevOnlineMoveKey;
     const nextState = snap.state;
-    const nextKey = `${nextState.round}:${nextState.history.join(',')}`;
+    const nextKey = getOnlineMoveKey(nextState);
 
     onlineSnapshot = snap;
 
@@ -450,8 +688,13 @@
       cleanupOnlineSession();
       onlineSnapshot = snap;
     } else if (nextKey !== prevKey && nextState.history.length > 0) {
-      const lastIdx = nextState.history[nextState.history.length - 1];
-      const mover = nextState.board[lastIdx];
+      let mover = null;
+      if (nextState.variant === 'ultimate') {
+        mover = nextState.lastMove ? nextState.lastMove.player : null;
+      } else {
+        const lastIdx = nextState.history[nextState.history.length - 1];
+        mover = nextState.board[lastIdx];
+      }
       if (nextState.winner) playTone('win');
       else if (nextState.isDraw) playTone('draw');
       else if (mover && mover !== snap.mySymbol) playTone(mover);
@@ -467,10 +710,12 @@
     cleanupOnlineSession();
     const myName = (els.onlineNameInput.value || '').trim() || 'Spieler 1';
     prefs.onlineName = myName;
+    prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
     savePrefs();
 
     onlineSession = Online.createOnlineSession({
       role: 'host',
+      variant: prefs.variant,
       playerName: myName,
       mode: els.onlineMatchModeSelect.value,
       alternateStarter: els.onlineAlternateStarterToggle.checked,
@@ -505,7 +750,7 @@
     render();
   }
 
-  function handleCellClick(index) {
+  function handleClassicCellClick(index) {
     if (currentScreen === 'online' && onlineSession) {
       const movingSymbol = onlineSnapshot.mySymbol;
       const res = onlineSession.sendMove(index);
@@ -517,10 +762,10 @@
       return;
     }
 
-    if (currentScreen !== 'local') return;
+    if (currentScreen !== 'local' || localState.variant === 'ultimate') return;
 
     const movingPlayer = localState.currentPlayer;
-    const result = Engine.makeMove(localState, index);
+    const result = ClassicEngine.makeMove(localState, index);
     if (!result.ok) return;
 
     localState = result.state;
@@ -534,6 +779,44 @@
     render();
   }
 
+  function handleUltimateCellClick(boardIndex, cellIndex) {
+    if (currentScreen === 'online' && onlineSession) {
+      const movingSymbol = onlineSnapshot.mySymbol;
+      const res = onlineSession.sendMove(boardIndex, cellIndex);
+      if (!res.ok) return;
+      const st = res.state;
+      if (st.winner) playTone('win');
+      else if (st.isDraw) playTone('draw');
+      else playTone(movingSymbol);
+      return;
+    }
+
+    if (currentScreen !== 'local' || localState.variant !== 'ultimate') return;
+
+    const movingPlayer = localState.currentPlayer;
+    const result = UltimateEngine.makeMove(localState, boardIndex, cellIndex);
+    if (!result.ok) return;
+
+    localState = result.state;
+    if (localState.winner) {
+      playTone('win');
+    } else if (localState.isDraw) {
+      playTone('draw');
+    } else {
+      playTone(movingPlayer);
+    }
+    render();
+  }
+
+  function setVariant(variant) {
+    const cleanVariant = variant === 'ultimate' ? 'ultimate' : 'classic';
+    if (prefs.variant === cleanVariant && localState.variant === cleanVariant) return;
+    prefs.variant = cleanVariant;
+    savePrefs();
+    localState = createLocalState(cleanVariant);
+    render();
+  }
+
   function bindEvents() {
     els.playerXNameInput.value = prefs.nameX;
     els.playerONameInput.value = prefs.nameO;
@@ -542,6 +825,21 @@
     els.onlineNameInput.value = prefs.onlineName;
     els.onlineMatchModeSelect.value = prefs.mode;
     els.onlineAlternateStarterToggle.checked = prefs.alternateStarter;
+    els.onlineVariantSelect.value = prefs.variant;
+    els.localVariantSelect.value = prefs.variant;
+
+    els.variantClassicBtn.addEventListener('click', () => setVariant('classic'));
+    els.variantUltimateBtn.addEventListener('click', () => setVariant('ultimate'));
+
+    els.onlineVariantSelect.addEventListener('change', (e) => {
+      prefs.variant = e.target.value === 'ultimate' ? 'ultimate' : 'classic';
+      savePrefs();
+      renderVariantSelector();
+    });
+
+    els.localVariantSelect.addEventListener('change', (e) => {
+      setVariant(e.target.value);
+    });
 
     els.chooseLocalBtn.addEventListener('click', () => {
       setScreen('local');
@@ -606,13 +904,22 @@
     els.cells.forEach((cell) => {
       cell.addEventListener('click', () => {
         const idx = Number(cell.dataset.index);
-        handleCellClick(idx);
+        handleClassicCellClick(idx);
       });
+    });
+
+    els.ultimateBoard.addEventListener('click', (e) => {
+      const btn = e.target.closest('.u-cell');
+      if (!btn || btn.disabled) return;
+      const b = Number(btn.dataset.board);
+      const c = Number(btn.dataset.cell);
+      handleUltimateCellClick(b, c);
     });
 
     els.undoBtn.addEventListener('click', () => {
       if (currentScreen !== 'local') return;
-      const res = Engine.undoMove(localState);
+      const engine = getEngineForVariant(localState.variant);
+      const res = engine.undoMove(localState);
       if (res.ok) {
         localState = res.state;
         render();
@@ -624,7 +931,7 @@
         onlineSession.sendNextRound();
         return;
       }
-      localState = Engine.startNextRound(localState);
+      localState = getEngineForVariant(localState.variant).startNextRound(localState);
       render();
     });
 
@@ -633,7 +940,7 @@
         onlineSession.sendResetMatch();
         return;
       }
-      localState = Engine.resetMatch(localState);
+      localState = getEngineForVariant(localState.variant).resetMatch(localState);
       render();
     });
 
@@ -669,10 +976,7 @@
     els.matchModeSelect.addEventListener('change', (e) => {
       prefs.mode = e.target.value;
       savePrefs();
-      localState = Engine.createGameState({
-        mode: prefs.mode,
-        alternateStarter: prefs.alternateStarter
-      });
+      localState = createLocalState(localState.variant);
       render();
     });
 
@@ -690,14 +994,14 @@
       if (currentScreen !== 'local' && currentScreen !== 'online') return;
 
       const state = getActiveState();
-      if (e.key >= '1' && e.key <= '9') {
-        handleCellClick(Number(e.key) - 1);
+      if (state.variant !== 'ultimate' && e.key >= '1' && e.key <= '9') {
+        handleClassicCellClick(Number(e.key) - 1);
       } else if (e.code === 'Space' && (state.winner || state.isDraw || state.matchWinner)) {
         e.preventDefault();
         if (currentScreen === 'online' && onlineSession) {
           onlineSession.sendNextRound();
         } else {
-          localState = Engine.startNextRound(localState);
+          localState = getEngineForVariant(localState.variant).startNextRound(localState);
           render();
         }
       } else if (
@@ -706,7 +1010,7 @@
         (e.ctrlKey || e.metaKey)
       ) {
         e.preventDefault();
-        const res = Engine.undoMove(localState);
+        const res = getEngineForVariant(localState.variant).undoMove(localState);
         if (res.ok) {
           localState = res.state;
           render();
@@ -732,6 +1036,7 @@
     }
   }
 
+  buildUltimateBoardDom();
   bindEvents();
   checkInviteParam();
   render();

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tic-Tac-Toe — Lokal &amp; Online Multiplayer</title>
-  <meta name="description" content="Spiele Tic-Tac-Toe zu zweit auf demselben Laptop oder im Online-Multiplayer per Raumcode und Einladungslink." />
+  <title>Tic-Tac-Toe — Klassisch &amp; Ultimate</title>
+  <meta name="description" content="Spiele Tic-Tac-Toe klassisch (3x3) oder als Ultimate Tic-Tac-Toe (9x9) lokal zu zweit oder im Online-Multiplayer." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <main class="app-shell">
+  <main id="appShell" class="app-shell">
     <header class="app-header">
       <div class="brand-wrap">
         <button id="backToMenuBtn" class="icon-btn back-btn hidden" type="button" aria-label="Zurück zum Startmenü" title="Zurück zum Startmenü">
@@ -68,7 +68,21 @@
           <span class="mini-mark mini-o">O</span>
         </div>
         <h2>Bereit für ein Duell?</h2>
-        <p>Spielt gemeinsam am selben Laptop oder tretet online auf zwei Geräten gegeneinander an.</p>
+        <p>Wähle zuerst die Spielvariante und starte dann lokal oder online.</p>
+      </div>
+
+      <div class="variant-card" aria-label="Spielvariante wählen">
+        <div class="variant-segmented" role="tablist" aria-label="Spielvariante">
+          <button id="variantClassicBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-variant="classic">
+            <span class="variant-tab-title">Klassisch</span>
+            <span class="variant-tab-sub">3×3 Feld</span>
+          </button>
+          <button id="variantUltimateBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-variant="ultimate">
+            <span class="variant-tab-title">Ultimate</span>
+            <span class="variant-tab-sub">9×9 Taktik</span>
+          </button>
+        </div>
+        <p id="variantHint" class="variant-hint">Klassisches 3×3-Duell — schnell und direkt.</p>
       </div>
 
       <div class="mode-cards">
@@ -119,7 +133,14 @@
             <span class="role-pill role-x">Du spielst X</span>
           </div>
           <div class="settings-grid">
-            <div class="field-group full-width">
+            <div class="field-group">
+              <label for="onlineVariantSelect">Variante</label>
+              <select id="onlineVariantSelect">
+                <option value="classic">Klassisch (3×3)</option>
+                <option value="ultimate">Ultimate Tic-Tac-Toe</option>
+              </select>
+            </div>
+            <div class="field-group">
               <label for="onlineMatchModeSelect">Spielmodus</label>
               <select id="onlineMatchModeSelect">
                 <option value="free">Freies Spiel (Endlos)</option>
@@ -189,7 +210,14 @@
             <label for="playerONameInput">Name Spieler O</label>
             <input id="playerONameInput" type="text" maxlength="18" value="Spieler 2" placeholder="Spieler 2" />
           </div>
-          <div class="field-group full-width">
+          <div class="field-group">
+            <label for="localVariantSelect">Variante</label>
+            <select id="localVariantSelect">
+              <option value="classic">Klassisch (3×3)</option>
+              <option value="ultimate">Ultimate Tic-Tac-Toe</option>
+            </select>
+          </div>
+          <div class="field-group">
             <label for="matchModeSelect">Spielmodus</label>
             <select id="matchModeSelect">
               <option value="free">Freies Spiel (Endlos)</option>
@@ -236,10 +264,14 @@
           <span class="turn-dot x"></span>
           <span><strong>Spieler 1 (X)</strong> ist am Zug</span>
         </div>
-        <div id="roundMeta" class="round-meta">Runde 1</div>
+        <div class="status-right">
+          <span id="ultimateTargetPill" class="target-pill hidden">Freie Wahl</span>
+          <div id="roundMeta" class="round-meta">Runde 1</div>
+        </div>
       </section>
 
-      <section class="board-wrapper">
+      <!-- CLASSIC 3x3 BOARD -->
+      <section id="classicBoardWrapper" class="board-wrapper">
         <div id="board" class="board" role="grid" aria-label="Tic-Tac-Toe Spielfeld">
           <button class="cell" type="button" data-index="0" aria-label="Feld 1, oben links"></button>
           <button class="cell" type="button" data-index="1" aria-label="Feld 2, oben mitte"></button>
@@ -256,19 +288,28 @@
         </svg>
       </section>
 
+      <!-- ULTIMATE 9x9 BOARD -->
+      <section id="ultimateBoardWrapper" class="board-wrapper ultimate-board-wrapper hidden">
+        <div id="ultimateBoard" class="ultimate-board" role="grid" aria-label="Ultimate Tic-Tac-Toe Spielfeld"></div>
+        <svg id="ultimateWinLineSvg" class="win-line-svg ultimate-win-line-svg" viewBox="0 0 300 300" aria-hidden="true">
+          <line id="ultimateWinLine" x1="0" y1="0" x2="0" y2="0" />
+        </svg>
+      </section>
+
       <section id="controlsBar" class="controls">
         <button id="undoBtn" class="btn btn-secondary" type="button" disabled>Zug zurück</button>
         <button id="nextRoundBtn" class="btn btn-primary" type="button">Runde neu starten</button>
         <button id="resetMatchBtn" class="btn btn-ghost" type="button">Match zurücksetzen</button>
       </section>
 
-      <footer class="keyboard-hint">
+      <footer id="keyboardHint" class="keyboard-hint">
         Tipp: Du kannst auch die Tasten <kbd>1</kbd>–<kbd>9</kbd> für die Felder und <kbd>Leertaste</kbd> für die nächste Runde nutzen.
       </footer>
     </div>
   </main>
 
   <script src="game.js"></script>
+  <script src="ultimate.js"></script>
   <script src="mqtt-ws.js"></script>
   <script src="online.js"></script>
   <script src="app.js"></script>
