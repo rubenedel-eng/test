@@ -1,0 +1,425 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./game.js'), require('./ultimate.js'));
+  } else {
+    root.TicTacToeBot = factory(root.TicTacToeEngine, root.UltimateTicTacToeEngine);
+  }
+})(typeof self !== 'undefined' ? self : this, function (ClassicEngine, UltimateEngine) {
+  const DIFFICULTIES = ['easy', 'medium', 'hard'];
+  const WINNING_LINES = [
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8],
+    [0, 3, 6],
+    [1, 4, 7],
+    [2, 5, 8],
+    [0, 4, 8],
+    [2, 4, 6]
+  ];
+  const POS_WEIGHTS = [3, 1, 3, 1, 5, 1, 3, 1, 3];
+
+  function pickRandom(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function normalizeDifficulty(diff) {
+    return DIFFICULTIES.includes(diff) ? diff : 'medium';
+  }
+
+  // ==================== CLASSIC 3x3 BOT ====================
+
+  function getClassicLegalMoves(board) {
+    const moves = [];
+    for (let i = 0; i < 9; i++) {
+      if (board[i] === null) moves.push(i);
+    }
+    return moves;
+  }
+
+  function findClassicImmediateWin(board, symbol) {
+    for (const [a, b, c] of WINNING_LINES) {
+      const cells = [board[a], board[b], board[c]];
+      const symCount = cells.filter((v) => v === symbol).length;
+      const nullIdx = cells.indexOf(null);
+      if (symCount === 2 && nullIdx !== -1) {
+        return [a, b, c][nullIdx];
+      }
+    }
+    return null;
+  }
+
+  function classicMinimax(board, current, botSymbol, depth, maxDepth, alpha, beta) {
+    const ev = ClassicEngine.evaluateBoard(board);
+    if (ev.winner === botSymbol) return 100 - depth;
+    if (ev.winner && ev.winner !== botSymbol) return depth - 100;
+    if (ev.isDraw || depth >= maxDepth) return 0;
+
+    const maximizing = current === botSymbol;
+    const next = current === 'X' ? 'O' : 'X';
+    let best = maximizing ? -Infinity : Infinity;
+
+    for (let i = 0; i < 9; i++) {
+      if (board[i] !== null) continue;
+      board[i] = current;
+      const score = classicMinimax(board, next, botSymbol, depth + 1, maxDepth, alpha, beta);
+      board[i] = null;
+
+      if (maximizing) {
+        if (score > best) best = score;
+        if (best > alpha) alpha = best;
+      } else {
+        if (score < best) best = score;
+        if (best < beta) beta = best;
+      }
+      if (beta <= alpha) break;
+    }
+
+    return best;
+  }
+
+  function chooseClassicMove(state, difficulty = 'medium') {
+    const diff = normalizeDifficulty(difficulty);
+    const legal = getClassicLegalMoves(state.board);
+    if (legal.length === 0 || state.winner || state.isDraw || state.matchWinner) {
+      return null;
+    }
+
+    const botSymbol = state.currentPlayer;
+    const oppSymbol = botSymbol === 'X' ? 'O' : 'X';
+
+    if (diff === 'easy') {
+      // Occasionally spot an immediate win or block, otherwise play casually
+      const winMove = findClassicImmediateWin(state.board, botSymbol);
+      if (winMove !== null && Math.random() < 0.35) return winMove;
+      const blockMove = findClassicImmediateWin(state.board, oppSymbol);
+      if (blockMove !== null && Math.random() < 0.25) return blockMove;
+      return pickRandom(legal);
+    }
+
+    if (diff === 'medium') {
+      const winMove = findClassicImmediateWin(state.board, botSymbol);
+      if (winMove !== null) return winMove;
+      const blockMove = findClassicImmediateWin(state.board, oppSymbol);
+      if (blockMove !== null) return blockMove;
+
+      // 30% chance to pick a solid positional/random move so medium stays beatable
+      if (Math.random() < 0.3) {
+        return pickRandom(legal);
+      }
+
+      const boardCopy = state.board.slice();
+      const scored = legal.map((idx) => {
+        boardCopy[idx] = botSymbol;
+        const score = classicMinimax(boardCopy, oppSymbol, botSymbol, 1, 3, -Infinity, Infinity);
+        boardCopy[idx] = null;
+        return { idx, score: score + POS_WEIGHTS[idx] * 0.5 };
+      });
+      scored.sort((a, b) => b.score - a.score);
+      const topScore = scored[0].score;
+      const best = scored.filter((m) => m.score >= topScore - 1.5);
+      return pickRandom(best).idx;
+    }
+
+    // Hard: full-depth unbeatable minimax with alpha-beta pruning
+    // Fast opening book on empty board (center or corners are optimal)
+    if (legal.length === 9) {
+      return pickRandom([0, 2, 4, 6, 8]);
+    }
+
+    const boardCopy = state.board.slice();
+    let bestScore = -Infinity;
+    let bestMoves = [];
+
+    for (const idx of legal) {
+      boardCopy[idx] = botSymbol;
+      const score = classicMinimax(boardCopy, oppSymbol, botSymbol, 1, 9, -Infinity, Infinity);
+      boardCopy[idx] = null;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestMoves = [idx];
+      } else if (score === bestScore) {
+        bestMoves.push(idx);
+      }
+    }
+
+    return pickRandom(bestMoves);
+  }
+
+  // ==================== ULTIMATE 9x9 BOT ====================
+
+  function getUltimateLegalMoves(state) {
+    if (state.winner || state.isDraw || state.matchWinner) return [];
+    const moves = [];
+    const targetBoards =
+      state.activeBoard !== null && state.microWinners[state.activeBoard] === null
+        ? [state.activeBoard]
+        : [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((b) => state.microWinners[b] === null);
+
+    for (const b of targetBoards) {
+      const cells = state.boards[b];
+      for (let c = 0; c < 9; c++) {
+        if (cells[c] === null) {
+          moves.push({ boardIndex: b, cellIndex: c });
+        }
+      }
+    }
+    return moves;
+  }
+
+  function hasImmediateMicroWin(cells, symbol) {
+    for (const [a, b, c] of WINNING_LINES) {
+      const sCount =
+        (cells[a] === symbol ? 1 : 0) +
+        (cells[b] === symbol ? 1 : 0) +
+        (cells[c] === symbol ? 1 : 0);
+      const emptyCount =
+        (cells[a] === null ? 1 : 0) +
+        (cells[b] === null ? 1 : 0) +
+        (cells[c] === null ? 1 : 0);
+      if (sCount === 2 && emptyCount === 1) return true;
+    }
+    return false;
+  }
+
+  function evaluateMicroThreat(cells, botSymbol, oppSymbol) {
+    let score = 0;
+    for (const [a, b, c] of WINNING_LINES) {
+      let botC = 0;
+      let oppC = 0;
+      if (cells[a] === botSymbol) botC++;
+      else if (cells[a] === oppSymbol) oppC++;
+      if (cells[b] === botSymbol) botC++;
+      else if (cells[b] === oppSymbol) oppC++;
+      if (cells[c] === botSymbol) botC++;
+      else if (cells[c] === oppSymbol) oppC++;
+
+      if (botC === 2 && oppC === 0) score += 12;
+      else if (oppC === 2 && botC === 0) score -= 12;
+      else if (botC === 1 && oppC === 0) score += 1.5;
+      else if (oppC === 1 && botC === 0) score -= 1.5;
+    }
+    if (cells[4] === botSymbol) score += 3;
+    else if (cells[4] === oppSymbol) score -= 3;
+    return score;
+  }
+
+  function evaluateUltimateState(state, botSymbol) {
+    const oppSymbol = botSymbol === 'X' ? 'O' : 'X';
+    if (state.winner === botSymbol) return 100000;
+    if (state.winner === oppSymbol) return -100000;
+    if (state.isDraw) return 0;
+
+    let score = 0;
+    const mw = state.microWinners;
+
+    // 1. Macro-board lines (high value for 2-in-a-row on open macro lines)
+    for (const [a, b, c] of WINNING_LINES) {
+      const vals = [mw[a], mw[b], mw[c]];
+      if (vals.includes('D')) continue;
+      let botC = 0;
+      let oppC = 0;
+      for (const v of vals) {
+        if (v === botSymbol) botC++;
+        else if (v === oppSymbol) oppC++;
+      }
+      if (botC > 0 && oppC > 0) continue;
+      if (botC === 2) score += 260;
+      else if (oppC === 2) score -= 280;
+      else if (botC === 1) score += 28;
+      else if (oppC === 1) score -= 28;
+    }
+
+    // 2. Individual micro-board ownership + threats inside open micro-boards
+    for (let b = 0; b < 9; b++) {
+      const w = mw[b];
+      const weight = POS_WEIGHTS[b];
+      if (w === botSymbol) {
+        score += 95 + weight * 14;
+      } else if (w === oppSymbol) {
+        score -= 95 + weight * 14;
+      } else if (w === null) {
+        score += evaluateMicroThreat(state.boards[b], botSymbol, oppSymbol) * (1 + weight * 0.14);
+      }
+    }
+
+    // 3. Free-choice & tactical target penalties/bonuses
+    const active = state.activeBoard;
+    if (active === null) {
+      // Whoever has free choice right now gains a big tactical advantage
+      score += state.currentPlayer === botSymbol ? 55 : -65;
+    } else if (mw[active] === null) {
+      // Sending the opponent directly into a micro-board where they have an immediate win is costly
+      if (state.currentPlayer === oppSymbol && hasImmediateMicroWin(state.boards[active], oppSymbol)) {
+        score -= 60;
+      } else if (state.currentPlayer === botSymbol && hasImmediateMicroWin(state.boards[active], botSymbol)) {
+        score += 50;
+      }
+    }
+
+    return score;
+  }
+
+  function scoreUltimateMoveQuick(state, move, botSymbol) {
+    const oppSymbol = botSymbol === 'X' ? 'O' : 'X';
+    const bCells = state.boards[move.boardIndex];
+    let prio = POS_WEIGHTS[move.cellIndex] * 2 + POS_WEIGHTS[move.boardIndex];
+
+    // Check if move wins this micro-board or blocks opponent win in this micro-board
+    const prev = bCells[move.cellIndex];
+    bCells[move.cellIndex] = state.currentPlayer;
+    const winsMicro = UltimateEngine.evaluateMicroBoard(bCells).status === state.currentPlayer;
+    bCells[move.cellIndex] = state.currentPlayer === 'X' ? 'O' : 'X';
+    const blocksMicro = UltimateEngine.evaluateMicroBoard(bCells).status !== null;
+    bCells[move.cellIndex] = prev;
+
+    if (winsMicro) prio += 80;
+    if (blocksMicro) prio += 45;
+
+    // Penalize sending opponent to a locked board (grants free choice)
+    if (state.microWinners[move.cellIndex] !== null || (winsMicro && move.cellIndex === move.boardIndex)) {
+      prio -= 35;
+    } else {
+      // Penalize sending opponent into a board where they can immediately win
+      const targetBoard = state.boards[move.cellIndex];
+      const nextPlayer = state.currentPlayer === 'X' ? 'O' : 'X';
+      if (hasImmediateMicroWin(targetBoard, nextPlayer)) {
+        prio -= 30;
+      }
+    }
+
+    return prio;
+  }
+
+  function ultimateAlphaBeta(state, botSymbol, depth, alpha, beta, ctx) {
+    if (
+      depth === 0 ||
+      state.winner ||
+      state.isDraw ||
+      state.matchWinner ||
+      Date.now() >= ctx.deadline
+    ) {
+      const base = evaluateUltimateState(state, botSymbol);
+      if (state.winner === botSymbol) return base + depth * 100;
+      if (state.winner && state.winner !== botSymbol) return base - depth * 100;
+      return base;
+    }
+
+    let legal = getUltimateLegalMoves(state);
+    if (legal.length === 0) return evaluateUltimateState(state, botSymbol);
+
+    // Order moves for sharper alpha-beta cutoffs and cap wide free-choice branches
+    legal.sort(
+      (a, b) => scoreUltimateMoveQuick(state, b, botSymbol) - scoreUltimateMoveQuick(state, a, botSymbol)
+    );
+    if (legal.length > ctx.maxBranch) {
+      legal = legal.slice(0, ctx.maxBranch);
+    }
+
+    const maximizing = state.currentPlayer === botSymbol;
+    let best = maximizing ? -Infinity : Infinity;
+
+    for (const move of legal) {
+      if (Date.now() >= ctx.deadline) break;
+      const res = UltimateEngine.makeMove(state, move.boardIndex, move.cellIndex);
+      if (!res.ok) continue;
+      const val = ultimateAlphaBeta(res.state, botSymbol, depth - 1, alpha, beta, ctx);
+
+      if (maximizing) {
+        if (val > best) best = val;
+        if (best > alpha) alpha = best;
+      } else {
+        if (val < best) best = val;
+        if (best < beta) beta = best;
+      }
+      if (beta <= alpha) break;
+    }
+
+    return best === Infinity || best === -Infinity ? evaluateUltimateState(state, botSymbol) : best;
+  }
+
+  function chooseUltimateMove(state, difficulty = 'medium') {
+    const diff = normalizeDifficulty(difficulty);
+    const legal = getUltimateLegalMoves(state);
+    if (legal.length === 0) return null;
+
+    const botSymbol = state.currentPlayer;
+
+    if (diff === 'easy') {
+      // Mostly random; 30% chance to pick a locally strong move
+      if (Math.random() < 0.3) {
+        const sorted = legal
+          .slice()
+          .sort(
+            (a, b) =>
+              scoreUltimateMoveQuick(state, b, botSymbol) -
+              scoreUltimateMoveQuick(state, a, botSymbol)
+          );
+        return sorted[0];
+      }
+      return pickRandom(legal);
+    }
+
+    // Immediate opening move optimization on completely empty 9x9 board
+    if (legal.length === 81 && diff === 'hard') {
+      return { boardIndex: 4, cellIndex: 4 };
+    }
+
+    const searchDepth = diff === 'hard' ? (legal.length > 18 ? 3 : 4) : 2;
+    const maxBranch = diff === 'hard' ? 14 : 10;
+    const budgetMs = diff === 'hard' ? 160 : 60;
+    const ctx = { deadline: Date.now() + budgetMs, maxBranch };
+
+    const ordered = legal
+      .slice()
+      .sort(
+        (a, b) =>
+          scoreUltimateMoveQuick(state, b, botSymbol) -
+          scoreUltimateMoveQuick(state, a, botSymbol)
+      );
+    const candidates = ordered.length > 18 ? ordered.slice(0, 18) : ordered;
+
+    const scored = [];
+    for (const move of candidates) {
+      const res = UltimateEngine.makeMove(state, move.boardIndex, move.cellIndex);
+      if (!res.ok) continue;
+      // Instant macro win shortcut
+      if (res.state.winner === botSymbol) {
+        return move;
+      }
+      const val = ultimateAlphaBeta(res.state, botSymbol, searchDepth - 1, -Infinity, Infinity, ctx);
+      scored.push({ move, val });
+      if (Date.now() >= ctx.deadline) break;
+    }
+
+    if (scored.length === 0) return candidates[0];
+    scored.sort((a, b) => b.val - a.val);
+
+    if (diff === 'medium' && scored.length >= 2) {
+      // Pick among top 2 moves if close, adding natural variety
+      const top = scored[0].val;
+      const near = scored.filter((s) => s.val >= top - 25).slice(0, 3);
+      return pickRandom(near).move;
+    }
+
+    const bestVal = scored[0].val;
+    const tied = scored.filter((s) => s.val >= bestVal - 2);
+    return pickRandom(tied).move;
+  }
+
+  function chooseMove(state, difficulty = 'medium') {
+    if (!state || state.winner || state.isDraw || state.matchWinner) return null;
+    if (state.variant === 'ultimate') {
+      return chooseUltimateMove(state, difficulty);
+    }
+    return chooseClassicMove(state, difficulty);
+  }
+
+  return {
+    DIFFICULTIES,
+    chooseClassicMove,
+    chooseUltimateMove,
+    chooseMove,
+    evaluateUltimateState
+  };
+});

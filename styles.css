@@ -306,6 +306,11 @@ body {
   flex-shrink: 0;
 }
 
+.mode-icon-bot {
+  background: var(--win-bg);
+  color: var(--win-color);
+}
+
 .mode-icon-local {
   background: var(--x-bg);
   color: var(--x-color);
@@ -314,6 +319,73 @@ body {
 .mode-icon-online {
   background: var(--o-bg);
   color: var(--o-color);
+}
+
+/* Bot Setup Controls */
+.diff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.diff-tab,
+.symbol-tab {
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--radius-md);
+  padding: 9px 8px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+
+.diff-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.diff-tab:hover,
+.symbol-tab:hover {
+  background: var(--surface-muted);
+}
+
+.diff-tab:active,
+.symbol-tab:active {
+  transform: scale(0.98);
+}
+
+.diff-tab.active,
+.symbol-tab.active {
+  border-color: var(--win-color);
+  background: var(--win-bg);
+}
+
+.diff-tab-title {
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+
+.diff-tab-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.symbol-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.symbol-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
 .mode-body {

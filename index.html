@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tic-Tac-Toe — Klassisch &amp; Ultimate</title>
   <meta name="description" content="Spiele Tic-Tac-Toe klassisch (3x3) oder als Ultimate Tic-Tac-Toe (9x9) lokal zu zweit oder im Online-Multiplayer." />
-  <link rel="stylesheet" href="styles.css?v=20261218d" />
+  <link rel="stylesheet" href="styles.css?v=20261218e" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -86,6 +86,23 @@
       </div>
 
       <div class="mode-cards">
+        <button id="chooseBotBtn" class="mode-card" type="button">
+          <div class="mode-icon mode-icon-bot" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="8" width="16" height="12" rx="3"></rect>
+              <line x1="12" y1="4" x2="12" y2="8"></line>
+              <circle cx="12" cy="3" r="1"></circle>
+              <circle cx="9" cy="14" r="1"></circle>
+              <circle cx="15" cy="14" r="1"></circle>
+            </svg>
+          </div>
+          <div class="mode-body">
+            <span class="mode-title">Gegen Bot spielen</span>
+            <span class="mode-desc">Einzelspieler in Leicht, Mittel oder Schwer</span>
+          </div>
+          <span class="mode-arrow" aria-hidden="true">→</span>
+        </button>
+
         <button id="chooseLocalBtn" class="mode-card" type="button">
           <div class="mode-icon mode-icon-local" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -110,10 +127,75 @@
           </div>
           <div class="mode-body">
             <span class="mode-title">Online Multiplayer</span>
-            <span class="mode-desc">Raum erstellen oder mit Code / Link beitreten</span>
+            <span class="mode-desc">Raum erstellen oder mit Code / Link / QR beitreten</span>
           </div>
           <span class="mode-arrow" aria-hidden="true">→</span>
         </button>
+      </div>
+    </section>
+
+    <!-- VIEW 1B: BOT SETUP -->
+    <section id="botSetupView" class="lobby-view hidden" aria-label="Bot-Spiel konfigurieren">
+      <div class="lobby-card">
+        <div class="field-group">
+          <label for="botPlayerNameInput">Dein Spielername</label>
+          <input id="botPlayerNameInput" type="text" maxlength="18" value="Du" placeholder="Du" />
+        </div>
+
+        <div class="field-group">
+          <label>Schwierigkeitsgrad</label>
+          <div class="diff-grid" role="tablist" aria-label="Bot Schwierigkeitsgrad">
+            <button id="botDiffEasyBtn" class="diff-tab" type="button" role="tab" aria-selected="false" data-difficulty="easy">
+              <span class="diff-tab-title">Leicht</span>
+              <span class="diff-tab-sub">Entspannt</span>
+            </button>
+            <button id="botDiffMediumBtn" class="diff-tab active" type="button" role="tab" aria-selected="true" data-difficulty="medium">
+              <span class="diff-tab-title">Mittel</span>
+              <span class="diff-tab-sub">Taktisch</span>
+            </button>
+            <button id="botDiffHardBtn" class="diff-tab" type="button" role="tab" aria-selected="false" data-difficulty="hard">
+              <span class="diff-tab-title">Schwer</span>
+              <span class="diff-tab-sub">Profi-KI</span>
+            </button>
+          </div>
+          <p id="botDiffHint" class="variant-hint">Mittel: Blockt Gefahren und spielt solide Taktik, bleibt aber schlagbar.</p>
+        </div>
+
+        <div class="field-group">
+          <label>Dein Symbol</label>
+          <div class="symbol-grid" role="tablist" aria-label="Symbol wählen">
+            <button id="botSymbolXBtn" class="symbol-tab active" type="button" role="tab" aria-selected="true" data-symbol="X">
+              <span class="badge badge-x" aria-hidden="true">X</span>
+              <span>Du startest</span>
+            </button>
+            <button id="botSymbolOBtn" class="symbol-tab" type="button" role="tab" aria-selected="false" data-symbol="O">
+              <span class="badge badge-o" aria-hidden="true">O</span>
+              <span>Bot startet</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="field-group">
+            <label for="botMatchModeSelect">Spielmodus</label>
+            <select id="botMatchModeSelect">
+              <option value="free">Freies Spiel (Endlos)</option>
+              <option value="bo3">Best of 3 (First to 2)</option>
+              <option value="bo5">Best of 5 (First to 3)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="botTurnTimerSelect">Zugzeit</label>
+            <select id="botTurnTimerSelect">
+              <option value="120" selected>2 Minuten</option>
+              <option value="60">1 Minute</option>
+              <option value="180">3 Minuten</option>
+              <option value="0">Kein Timer</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="startBotGameBtn" class="btn btn-primary btn-full" type="button">Match gegen Bot starten</button>
       </div>
     </section>
 
@@ -231,13 +313,21 @@
 
       <section id="settingsPanel" class="settings-panel hidden" aria-label="Spieleinstellungen">
         <div class="settings-grid">
-          <div class="field-group">
+          <div id="playerXNameField" class="field-group">
             <label for="playerXNameInput">Name Spieler X</label>
             <input id="playerXNameInput" type="text" maxlength="18" value="Spieler 1" placeholder="Spieler 1" />
           </div>
-          <div class="field-group">
+          <div id="playerONameField" class="field-group">
             <label for="playerONameInput">Name Spieler O</label>
             <input id="playerONameInput" type="text" maxlength="18" value="Spieler 2" placeholder="Spieler 2" />
+          </div>
+          <div id="botDifficultyField" class="field-group full-width hidden">
+            <label for="botDifficultySelect">Bot-Schwierigkeitsgrad</label>
+            <select id="botDifficultySelect">
+              <option value="easy">Leicht (Entspannt)</option>
+              <option value="medium" selected>Mittel (Taktisch)</option>
+              <option value="hard">Schwer (Profi-KI)</option>
+            </select>
           </div>
           <div class="field-group">
             <label for="localVariantSelect">Variante</label>
@@ -389,12 +479,13 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218d"></script>
-  <script src="ultimate.js?v=20261218d"></script>
-  <script src="jsqr.min.js?v=20261218d"></script>
-  <script src="qr.js?v=20261218d"></script>
-  <script src="mqtt-ws.js?v=20261218d"></script>
-  <script src="online.js?v=20261218d"></script>
-  <script src="app.js?v=20261218d"></script>
+  <script src="game.js?v=20261218e"></script>
+  <script src="ultimate.js?v=20261218e"></script>
+  <script src="bot.js?v=20261218e"></script>
+  <script src="jsqr.min.js?v=20261218e"></script>
+  <script src="qr.js?v=20261218e"></script>
+  <script src="mqtt-ws.js?v=20261218e"></script>
+  <script src="online.js?v=20261218e"></script>
+  <script src="app.js?v=20261218e"></script>
 </body>
 </html>

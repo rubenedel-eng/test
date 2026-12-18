@@ -1,9 +1,25 @@
 (function () {
   const ClassicEngine = window.TicTacToeEngine;
   const UltimateEngine = window.UltimateTicTacToeEngine;
+  const Bot = window.TicTacToeBot;
   const Online = window.TicTacToeOnline;
   const QR = window.TicTacToeQR;
   const STORAGE_KEY = 'ttt_local_duel_prefs_v1';
+
+  const BOT_DIFF_META = {
+    easy: {
+      label: 'Leicht',
+      hint: 'Leicht: Spielt entspannt und macht Fehler — ideal zum Ausprobieren.'
+    },
+    medium: {
+      label: 'Mittel',
+      hint: 'Mittel: Blockt Gefahren und spielt solide Taktik, bleibt aber schlagbar.'
+    },
+    hard: {
+      label: 'Schwer',
+      hint: 'Schwer: Unschlagbar im 3×3 und starke Alpha-Beta-KI im Ultimate-Modus.'
+    }
+  };
 
   const LINE_COORDS = {
     '0,1,2': [22, 48, 278, 48],
@@ -44,8 +60,21 @@
     variantClassicBtn: document.getElementById('variantClassicBtn'),
     variantUltimateBtn: document.getElementById('variantUltimateBtn'),
     variantHint: document.getElementById('variantHint'),
+    chooseBotBtn: document.getElementById('chooseBotBtn'),
     chooseLocalBtn: document.getElementById('chooseLocalBtn'),
     chooseOnlineBtn: document.getElementById('chooseOnlineBtn'),
+
+    botSetupView: document.getElementById('botSetupView'),
+    botPlayerNameInput: document.getElementById('botPlayerNameInput'),
+    botDiffEasyBtn: document.getElementById('botDiffEasyBtn'),
+    botDiffMediumBtn: document.getElementById('botDiffMediumBtn'),
+    botDiffHardBtn: document.getElementById('botDiffHardBtn'),
+    botDiffHint: document.getElementById('botDiffHint'),
+    botSymbolXBtn: document.getElementById('botSymbolXBtn'),
+    botSymbolOBtn: document.getElementById('botSymbolOBtn'),
+    botMatchModeSelect: document.getElementById('botMatchModeSelect'),
+    botTurnTimerSelect: document.getElementById('botTurnTimerSelect'),
+    startBotGameBtn: document.getElementById('startBotGameBtn'),
 
     onlineLobbyView: document.getElementById('onlineLobbyView'),
     onlineNameInput: document.getElementById('onlineNameInput'),
@@ -89,8 +118,12 @@
     qrFileInput: document.getElementById('qrFileInput'),
 
     settingsPanel: document.getElementById('settingsPanel'),
+    playerXNameField: document.getElementById('playerXNameField'),
+    playerONameField: document.getElementById('playerONameField'),
     playerXNameInput: document.getElementById('playerXNameInput'),
     playerONameInput: document.getElementById('playerONameInput'),
+    botDifficultyField: document.getElementById('botDifficultyField'),
+    botDifficultySelect: document.getElementById('botDifficultySelect'),
     localVariantSelect: document.getElementById('localVariantSelect'),
     matchModeSelect: document.getElementById('matchModeSelect'),
     turnTimerSelect: document.getElementById('turnTimerSelect'),
@@ -131,7 +164,7 @@
 
   let microBoardRefs = [];
   let prefs = loadPrefs();
-  let currentScreen = 'menu'; // 'menu' | 'lobby' | 'local' | 'online'
+  let currentScreen = 'menu'; // 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
   let localState = createLocalState(prefs.variant);
   let onlineSession = null;
   let onlineSnapshot = null;
@@ -142,6 +175,7 @@
   let turnTimerInterval = null;
   let turnTimerDeadline = null;
   let turnTimerKey = '';
+  let botMoveTimeout = null;
   let audioCtx = null;
 
   function loadPrefs() {
@@ -149,6 +183,9 @@
       nameX: 'Spieler 1',
       nameO: 'Spieler 2',
       onlineName: 'Spieler',
+      botPlayerName: 'Du',
+      botDifficulty: 'medium',
+      botHumanSymbol: 'X',
       variant: 'classic',
       mode: 'free',
       turnTimeLimitSec: 120,
@@ -165,6 +202,8 @@
         ...defaults,
         ...parsed,
         variant: parsed.variant === 'ultimate' ? 'ultimate' : 'classic',
+        botDifficulty: BOT_DIFF_META[parsed.botDifficulty] ? parsed.botDifficulty : 'medium',
+        botHumanSymbol: parsed.botHumanSymbol === 'O' ? 'O' : 'X',
         turnTimeLimitSec: Number.isFinite(timerVal) && timerVal >= 0 ? Math.round(timerVal) : 120
       };
     } catch {
@@ -270,14 +309,38 @@
     return localState;
   }
 
+  function getBotSymbol() {
+    return prefs.botHumanSymbol === 'O' ? 'X' : 'O';
+  }
+
+  function getBotLabel() {
+    const meta = BOT_DIFF_META[prefs.botDifficulty] || BOT_DIFF_META.medium;
+    return `Bot (${meta.label})`;
+  }
+
+  function cancelPendingBotMove() {
+    if (botMoveTimeout) {
+      clearTimeout(botMoveTimeout);
+      botMoveTimeout = null;
+    }
+  }
+
+  function isGameScreen() {
+    return currentScreen === 'local' || currentScreen === 'bot' || currentScreen === 'online';
+  }
+
   function isUltimateActive() {
     const state = getActiveState();
-    return (currentScreen === 'local' || currentScreen === 'online') && state.variant === 'ultimate';
+    return isGameScreen() && state.variant === 'ultimate';
   }
 
   function getPlayerName(symbol) {
     if (currentScreen === 'online' && onlineSnapshot) {
       return symbol === 'X' ? onlineSnapshot.hostName : onlineSnapshot.guestName;
+    }
+    if (currentScreen === 'bot') {
+      if (symbol === getBotSymbol()) return getBotLabel();
+      return (prefs.botPlayerName || '').trim() || 'Du';
     }
     const raw = symbol === 'X' ? prefs.nameX : prefs.nameO;
     const trimmed = (raw || '').trim();
@@ -345,17 +408,18 @@
   }
 
   function setScreen(nextScreen) {
+    cancelPendingBotMove();
     resetTurnTimerKey();
     if (currentScreen === 'online' || currentScreen === 'lobby') {
-      if (nextScreen === 'menu' || nextScreen === 'local') {
+      if (nextScreen !== 'online' && nextScreen !== 'lobby') {
         cleanupOnlineSession();
       }
     }
-    if (nextScreen === 'local') {
+    if (nextScreen === 'local' || nextScreen === 'bot') {
       localState = createLocalState(prefs.variant);
     }
     currentScreen = nextScreen;
-    if (nextScreen !== 'local') {
+    if (nextScreen !== 'local' && nextScreen !== 'bot') {
       els.settingsPanel.classList.add('hidden');
       els.settingsToggleBtn.setAttribute('aria-expanded', 'false');
     }
@@ -389,13 +453,47 @@
     els.localVariantSelect.value = prefs.variant;
   }
 
+  function renderBotSetup() {
+    const diff = prefs.botDifficulty;
+    const diffButtons = [
+      [els.botDiffEasyBtn, 'easy'],
+      [els.botDiffMediumBtn, 'medium'],
+      [els.botDiffHardBtn, 'hard']
+    ];
+    for (const [btn, key] of diffButtons) {
+      const active = diff === key;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    els.botDiffHint.textContent = (BOT_DIFF_META[diff] || BOT_DIFF_META.medium).hint;
+
+    const isX = prefs.botHumanSymbol !== 'O';
+    els.botSymbolXBtn.classList.toggle('active', isX);
+    els.botSymbolXBtn.setAttribute('aria-selected', String(isX));
+    els.botSymbolOBtn.classList.toggle('active', !isX);
+    els.botSymbolOBtn.setAttribute('aria-selected', String(!isX));
+
+    els.botMatchModeSelect.value = prefs.mode;
+    els.botTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
+    els.botDifficultySelect.value = prefs.botDifficulty;
+  }
+
   function renderHeaderAndViews() {
     els.startMenuView.classList.toggle('hidden', currentScreen !== 'menu');
+    els.botSetupView.classList.toggle('hidden', currentScreen !== 'bot_setup');
     els.onlineLobbyView.classList.toggle('hidden', currentScreen !== 'lobby');
-    els.gameView.classList.toggle('hidden', currentScreen !== 'local' && currentScreen !== 'online');
+    els.gameView.classList.toggle('hidden', !isGameScreen());
 
     els.backToMenuBtn.classList.toggle('hidden', currentScreen === 'menu');
-    els.settingsToggleBtn.classList.toggle('hidden', currentScreen !== 'local');
+    els.settingsToggleBtn.classList.toggle(
+      'hidden',
+      currentScreen !== 'local' && currentScreen !== 'bot'
+    );
+
+    const isBot = currentScreen === 'bot';
+    els.playerXNameField.classList.toggle('hidden', isBot);
+    els.playerONameField.classList.toggle('hidden', isBot);
+    els.botDifficultyField.classList.toggle('hidden', !isBot);
 
     const ultimateMode = isUltimateActive();
     els.appShell.classList.toggle('ultimate-mode', ultimateMode);
@@ -404,8 +502,14 @@
 
     if (currentScreen === 'menu') {
       els.headerSubtitle.textContent = 'Wähle einen Spielmodus';
+    } else if (currentScreen === 'bot_setup') {
+      els.headerSubtitle.textContent =
+        prefs.variant === 'ultimate' ? 'Ultimate · Gegen Bot' : 'Klassisch · Gegen Bot';
     } else if (currentScreen === 'lobby') {
       els.headerSubtitle.textContent = 'Online-Multiplayer';
+    } else if (currentScreen === 'bot') {
+      const varLabel = ultimateMode ? 'Ultimate' : 'Klassisch';
+      els.headerSubtitle.textContent = `${varLabel} · Gegen ${getBotLabel()}`;
     } else if (currentScreen === 'local') {
       els.headerSubtitle.textContent = ultimateMode
         ? 'Ultimate Tic-Tac-Toe · Lokal'
@@ -589,20 +693,23 @@
   function renderBoard() {
     const state = getActiveState();
     const isOnline = currentScreen === 'online' && onlineSnapshot;
-    const canActOnline =
-      !isOnline ||
-      (onlineSnapshot.phase === 'connected' && state.currentPlayer === onlineSnapshot.mySymbol);
+    const isBotTurn = currentScreen === 'bot' && state.currentPlayer === getBotSymbol();
+    const canAct =
+      !isBotTurn &&
+      (!isOnline ||
+        (onlineSnapshot.phase === 'connected' && state.currentPlayer === onlineSnapshot.mySymbol));
 
     if (state.variant === 'ultimate') {
-      renderUltimateBoard(state, canActOnline);
+      renderUltimateBoard(state, canAct);
     } else {
-      renderClassicBoard(state, canActOnline);
+      renderClassicBoard(state, canAct);
     }
   }
 
   function renderStatusAndScores() {
     const state = getActiveState();
     const isOnline = currentScreen === 'online' && onlineSnapshot;
+    const isBot = currentScreen === 'bot';
     const isUltimate = state.variant === 'ultimate';
     const engine = getEngineForVariant(state.variant);
 
@@ -660,6 +767,14 @@
         els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span>Warte auf <strong>${escapeHtml(activeName)} (${state.currentPlayer})</strong>...</span>`;
       }
       els.nextRoundBtn.textContent = 'Nächste Runde';
+    } else if (isBot) {
+      const dotClass = state.currentPlayer === 'X' ? 'x' : 'o';
+      if (state.currentPlayer === getBotSymbol()) {
+        els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span><strong>${escapeHtml(getBotLabel())}</strong> denkt nach...</span>`;
+      } else {
+        els.statusText.innerHTML = `<span class="turn-dot ${dotClass}"></span><span><strong>Du (${state.currentPlayer})</strong> bist am Zug</span>`;
+      }
+      els.nextRoundBtn.textContent = 'Runde neu starten';
     } else {
       const activeName = getPlayerName(state.currentPlayer);
       const dotClass = state.currentPlayer === 'X' ? 'x' : 'o';
@@ -671,6 +786,15 @@
       els.undoBtn.disabled = true;
       els.nextRoundBtn.disabled = !roundOver || onlineSnapshot.phase !== 'connected';
       els.resetMatchBtn.disabled = onlineSnapshot.phase !== 'connected';
+    } else if (isBot) {
+      const canUndoBot =
+        !roundOver &&
+        (state.currentPlayer === getBotSymbol()
+          ? state.history.length >= 1
+          : state.history.length >= 2);
+      els.undoBtn.disabled = !canUndoBot;
+      els.nextRoundBtn.disabled = false;
+      els.resetMatchBtn.disabled = false;
     } else {
       els.undoBtn.disabled = state.history.length === 0 || roundOver;
       els.nextRoundBtn.disabled = false;
@@ -685,6 +809,47 @@
       els.keyboardHint.innerHTML =
         'Tipp: Du kannst auch die Tasten <kbd>1</kbd>–<kbd>9</kbd> für die Felder und <kbd>Leertaste</kbd> für die nächste Runde nutzen.';
     }
+  }
+
+  function scheduleBotTurnIfNeeded() {
+    if (currentScreen !== 'bot' || !Bot) {
+      cancelPendingBotMove();
+      return;
+    }
+    const roundOver = Boolean(localState.winner || localState.isDraw || localState.matchWinner);
+    if (roundOver || localState.currentPlayer !== getBotSymbol()) {
+      cancelPendingBotMove();
+      return;
+    }
+    if (botMoveTimeout) return;
+
+    const scheduledRound = localState.round;
+    const scheduledPly = localState.history.length;
+    const delayMs = localState.variant === 'ultimate' ? 320 : 380;
+
+    botMoveTimeout = setTimeout(() => {
+      botMoveTimeout = null;
+      if (currentScreen !== 'bot') return;
+      if (localState.round !== scheduledRound || localState.history.length !== scheduledPly) return;
+      if (localState.winner || localState.isDraw || localState.matchWinner) return;
+      if (localState.currentPlayer !== getBotSymbol()) return;
+
+      const movingSymbol = localState.currentPlayer;
+      const move = Bot.chooseMove(localState, prefs.botDifficulty);
+      if (move === null || move === undefined) return;
+
+      const result =
+        localState.variant === 'ultimate'
+          ? UltimateEngine.makeMove(localState, move.boardIndex, move.cellIndex)
+          : ClassicEngine.makeMove(localState, move);
+
+      if (!result.ok) return;
+      localState = result.state;
+      if (localState.winner) playTone('win');
+      else if (localState.isDraw) playTone('draw');
+      else playTone(movingSymbol);
+      render();
+    }, delayMs);
   }
 
   function formatTimerMs(ms) {
@@ -728,6 +893,7 @@
 
   function handleTurnTimeoutExpired() {
     stopTurnTimer();
+    cancelPendingBotMove();
     if (currentScreen === 'online' && onlineSession && onlineSnapshot) {
       const res = onlineSession.sendTimeout();
       if (res && res.ok) {
@@ -735,7 +901,7 @@
       }
       return;
     }
-    if (currentScreen === 'local') {
+    if (currentScreen === 'local' || currentScreen === 'bot') {
       const res = getEngineForVariant(localState.variant).forfeitByTimeout(localState);
       if (res.ok) {
         localState = res.state;
@@ -746,7 +912,7 @@
   }
 
   function syncTurnTimer() {
-    if (currentScreen !== 'local' && currentScreen !== 'online') {
+    if (!isGameScreen()) {
       resetTurnTimerKey();
       return;
     }
@@ -781,7 +947,7 @@
       return;
     }
 
-    const phaseTag = isOnline ? onlineSnapshot.phase : 'local';
+    const phaseTag = isOnline ? onlineSnapshot.phase : currentScreen;
     const nextKey = `${currentScreen}:${state.variant || 'classic'}:${state.round}:${state.history.length}:${state.currentPlayer}:${limitSec}:${phaseTag}`;
 
     if (turnTimerKey !== nextKey || !turnTimerDeadline) {
@@ -821,14 +987,16 @@
     renderTheme();
     renderSoundToggle();
     renderVariantSelector();
+    renderBotSetup();
     renderHeaderAndViews();
     renderLobby();
-    if (currentScreen === 'local' || currentScreen === 'online') {
+    if (isGameScreen()) {
       renderOnlineBanner();
       renderBoard();
       renderStatusAndScores();
     }
     syncTurnTimer();
+    scheduleBotTurnIfNeeded();
   }
 
   function getOnlineMoveKey(state) {
@@ -1184,7 +1352,9 @@
       return;
     }
 
-    if (currentScreen !== 'local' || localState.variant === 'ultimate') return;
+    if (currentScreen !== 'local' && currentScreen !== 'bot') return;
+    if (localState.variant === 'ultimate') return;
+    if (currentScreen === 'bot' && localState.currentPlayer === getBotSymbol()) return;
 
     const movingPlayer = localState.currentPlayer;
     const result = ClassicEngine.makeMove(localState, index);
@@ -1213,7 +1383,9 @@
       return;
     }
 
-    if (currentScreen !== 'local' || localState.variant !== 'ultimate') return;
+    if (currentScreen !== 'local' && currentScreen !== 'bot') return;
+    if (localState.variant !== 'ultimate') return;
+    if (currentScreen === 'bot' && localState.currentPlayer === getBotSymbol()) return;
 
     const movingPlayer = localState.currentPlayer;
     const result = UltimateEngine.makeMove(localState, boardIndex, cellIndex);
@@ -1230,19 +1402,68 @@
     render();
   }
 
+  function performUndo() {
+    if (currentScreen !== 'local' && currentScreen !== 'bot') return;
+    const engine = getEngineForVariant(localState.variant);
+
+    if (currentScreen === 'bot') {
+      cancelPendingBotMove();
+      const isBotsTurnNow = localState.currentPlayer === getBotSymbol();
+      if (isBotsTurnNow) {
+        const r1 = engine.undoMove(localState);
+        if (r1.ok) {
+          localState = r1.state;
+          render();
+        }
+      } else if (localState.history.length >= 2) {
+        const r1 = engine.undoMove(localState);
+        if (r1.ok) {
+          const r2 = engine.undoMove(r1.state);
+          if (r2.ok) {
+            localState = r2.state;
+            render();
+          }
+        }
+      }
+      return;
+    }
+
+    const res = engine.undoMove(localState);
+    if (res.ok) {
+      localState = res.state;
+      render();
+    }
+  }
+
   function setVariant(variant) {
     const cleanVariant = variant === 'ultimate' ? 'ultimate' : 'classic';
     if (prefs.variant === cleanVariant && localState.variant === cleanVariant) return;
     prefs.variant = cleanVariant;
     savePrefs();
+    cancelPendingBotMove();
     resetTurnTimerKey();
     localState = createLocalState(cleanVariant);
     render();
   }
 
+  function setBotDifficulty(diff) {
+    if (!BOT_DIFF_META[diff]) return;
+    prefs.botDifficulty = diff;
+    savePrefs();
+    renderBotSetup();
+    if (currentScreen === 'bot') {
+      renderHeaderAndViews();
+      renderStatusAndScores();
+    }
+  }
+
   function bindEvents() {
     els.playerXNameInput.value = prefs.nameX;
     els.playerONameInput.value = prefs.nameO;
+    els.botPlayerNameInput.value = prefs.botPlayerName;
+    els.botDifficultySelect.value = prefs.botDifficulty;
+    els.botMatchModeSelect.value = prefs.mode;
+    els.botTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
     els.matchModeSelect.value = prefs.mode;
     els.turnTimerSelect.value = String(prefs.turnTimeLimitSec);
     els.alternateStarterToggle.checked = prefs.alternateStarter;
@@ -1256,6 +1477,57 @@
     els.variantClassicBtn.addEventListener('click', () => setVariant('classic'));
     els.variantUltimateBtn.addEventListener('click', () => setVariant('ultimate'));
 
+    els.chooseBotBtn.addEventListener('click', () => {
+      setScreen('bot_setup');
+    });
+
+    els.botPlayerNameInput.addEventListener('input', (e) => {
+      prefs.botPlayerName = e.target.value;
+      savePrefs();
+    });
+
+    els.botDiffEasyBtn.addEventListener('click', () => setBotDifficulty('easy'));
+    els.botDiffMediumBtn.addEventListener('click', () => setBotDifficulty('medium'));
+    els.botDiffHardBtn.addEventListener('click', () => setBotDifficulty('hard'));
+
+    els.botSymbolXBtn.addEventListener('click', () => {
+      prefs.botHumanSymbol = 'X';
+      savePrefs();
+      renderBotSetup();
+    });
+
+    els.botSymbolOBtn.addEventListener('click', () => {
+      prefs.botHumanSymbol = 'O';
+      savePrefs();
+      renderBotSetup();
+    });
+
+    els.botMatchModeSelect.addEventListener('change', (e) => {
+      prefs.mode = e.target.value;
+      els.matchModeSelect.value = prefs.mode;
+      els.onlineMatchModeSelect.value = prefs.mode;
+      savePrefs();
+    });
+
+    els.botTurnTimerSelect.addEventListener('change', (e) => {
+      prefs.turnTimeLimitSec = Number(e.target.value);
+      els.turnTimerSelect.value = String(prefs.turnTimeLimitSec);
+      els.onlineTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
+      savePrefs();
+    });
+
+    els.startBotGameBtn.addEventListener('click', () => {
+      prefs.botPlayerName = (els.botPlayerNameInput.value || '').trim() || 'Du';
+      prefs.mode = els.botMatchModeSelect.value;
+      prefs.turnTimeLimitSec = Number(els.botTurnTimerSelect.value);
+      savePrefs();
+      setScreen('bot');
+    });
+
+    els.botDifficultySelect.addEventListener('change', (e) => {
+      setBotDifficulty(e.target.value);
+    });
+
     els.onlineVariantSelect.addEventListener('change', (e) => {
       prefs.variant = e.target.value === 'ultimate' ? 'ultimate' : 'classic';
       savePrefs();
@@ -1265,6 +1537,7 @@
     els.onlineTurnTimerSelect.addEventListener('change', (e) => {
       prefs.turnTimeLimitSec = Number(e.target.value);
       els.turnTimerSelect.value = String(prefs.turnTimeLimitSec);
+      els.botTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
       savePrefs();
     });
 
@@ -1373,21 +1646,14 @@
       handleUltimateCellClick(b, c);
     });
 
-    els.undoBtn.addEventListener('click', () => {
-      if (currentScreen !== 'local') return;
-      const engine = getEngineForVariant(localState.variant);
-      const res = engine.undoMove(localState);
-      if (res.ok) {
-        localState = res.state;
-        render();
-      }
-    });
+    els.undoBtn.addEventListener('click', performUndo);
 
     els.nextRoundBtn.addEventListener('click', () => {
       if (currentScreen === 'online' && onlineSession) {
         onlineSession.sendNextRound();
         return;
       }
+      cancelPendingBotMove();
       resetTurnTimerKey();
       localState = getEngineForVariant(localState.variant).startNextRound(localState);
       render();
@@ -1399,6 +1665,7 @@
         onlineSession.sendResetMatch();
         return;
       }
+      cancelPendingBotMove();
       resetTurnTimerKey();
       localState = getEngineForVariant(localState.variant).resetMatch(localState);
       render();
@@ -1435,7 +1702,10 @@
 
     els.matchModeSelect.addEventListener('change', (e) => {
       prefs.mode = e.target.value;
+      els.botMatchModeSelect.value = prefs.mode;
+      els.onlineMatchModeSelect.value = prefs.mode;
       savePrefs();
+      cancelPendingBotMove();
       resetTurnTimerKey();
       localState = createLocalState(localState.variant);
       render();
@@ -1444,6 +1714,7 @@
     els.turnTimerSelect.addEventListener('change', (e) => {
       prefs.turnTimeLimitSec = Number(e.target.value);
       els.onlineTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
+      els.botTurnTimerSelect.value = String(prefs.turnTimeLimitSec);
       savePrefs();
       resetTurnTimerKey();
       localState = { ...localState, turnTimeLimitSec: prefs.turnTimeLimitSec };
@@ -1466,7 +1737,7 @@
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
         return;
       }
-      if (currentScreen !== 'local' && currentScreen !== 'online') return;
+      if (!isGameScreen()) return;
 
       const state = getActiveState();
       if (state.variant !== 'ultimate' && e.key >= '1' && e.key <= '9') {
@@ -1476,24 +1747,23 @@
         if (currentScreen === 'online' && onlineSession) {
           onlineSession.sendNextRound();
         } else {
+          cancelPendingBotMove();
+          resetTurnTimerKey();
           localState = getEngineForVariant(localState.variant).startNextRound(localState);
           render();
         }
       } else if (
-        currentScreen === 'local' &&
+        (currentScreen === 'local' || currentScreen === 'bot') &&
         (e.key === 'z' || e.key === 'Z') &&
         (e.ctrlKey || e.metaKey)
       ) {
         e.preventDefault();
-        const res = getEngineForVariant(localState.variant).undoMove(localState);
-        if (res.ok) {
-          localState = res.state;
-          render();
-        }
+        performUndo();
       }
     });
 
     window.addEventListener('beforeunload', () => {
+      cancelPendingBotMove();
       cleanupOnlineSession();
     });
   }

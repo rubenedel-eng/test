@@ -1,0 +1,94 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Classic = require('./game.js');
+const Ultimate = require('./ultimate.js');
+const Bot = require('./bot.js');
+
+test('Classic hard bot takes immediate win and blocks immediate threat', () => {
+  // X has 0 and 1, O has 3 and 4 -> X's turn must play 2 to win
+  let winState = Classic.createGameState();
+  winState.board = ['X', 'X', null, 'O', 'O', null, null, null, null];
+  winState.currentPlayer = 'X';
+  assert.equal(Bot.chooseMove(winState, 'hard'), 2);
+
+  // X has 0 and 4, O's turn must block 8
+  let blockState = Classic.createGameState();
+  blockState.board = ['X', null, null, null, 'X', null, null, null, null];
+  blockState.currentPlayer = 'O';
+  assert.equal(Bot.chooseMove(blockState, 'hard'), 8);
+});
+
+test('Classic hard bot never loses against random play over 25 games', () => {
+  for (let g = 0; g < 25; g++) {
+    let state = Classic.createGameState();
+    const botSymbol = g % 2 === 0 ? 'X' : 'O';
+
+    while (!state.winner && !state.isDraw) {
+      let move;
+      if (state.currentPlayer === botSymbol) {
+        move = Bot.chooseMove(state, 'hard');
+      } else {
+        const open = state.board
+          .map((v, i) => (v === null ? i : -1))
+          .filter((i) => i !== -1);
+        move = open[Math.floor(Math.random() * open.length)];
+      }
+      const res = Classic.makeMove(state, move);
+      assert.equal(res.ok, true);
+      state = res.state;
+    }
+
+    assert.notEqual(
+      state.winner,
+      botSymbol === 'X' ? 'O' : 'X',
+      `Hard bot lost game ${g} playing as ${botSymbol}`
+    );
+  }
+});
+
+test('Classic easy and medium bots always return legal moves and null on finished boards', () => {
+  for (const diff of ['easy', 'medium', 'hard']) {
+    let state = Classic.createGameState();
+    while (!state.winner && !state.isDraw) {
+      const idx = Bot.chooseMove(state, diff);
+      assert.equal(typeof idx, 'number');
+      const res = Classic.makeMove(state, idx);
+      assert.equal(res.ok, true);
+      state = res.state;
+    }
+    assert.equal(Bot.chooseMove(state, diff), null);
+  }
+});
+
+test('Ultimate hard bot takes immediate macro-board win and stays fast within time budget', () => {
+  let state = Ultimate.createGameState();
+  state.microWinners = ['X', 'X', null, 'O', 'O', null, null, null, null];
+  state.boards[2] = ['X', 'X', null, 'O', 'O', null, null, null, null];
+  state.activeBoard = 2;
+  state.currentPlayer = 'X';
+
+  const start = Date.now();
+  const move = Bot.chooseMove(state, 'hard');
+  const elapsed = Date.now() - start;
+
+  assert.deepEqual(move, { boardIndex: 2, cellIndex: 2 });
+  assert.ok(elapsed < 300, `Expected fast move, took ${elapsed}ms`);
+});
+
+test('Ultimate bot obeys activeBoard rules across all difficulties and completes fast', () => {
+  for (const diff of ['easy', 'medium', 'hard']) {
+    let state = Ultimate.createGameState();
+    for (let ply = 0; ply < 16 && !state.winner && !state.isDraw; ply++) {
+      const start = Date.now();
+      const move = Bot.chooseMove(state, diff);
+      const elapsed = Date.now() - start;
+
+      assert.ok(move && Number.isInteger(move.boardIndex) && Number.isInteger(move.cellIndex));
+      assert.ok(elapsed < 350, `Ultimate ${diff} ply ${ply} took ${elapsed}ms`);
+
+      const res = Ultimate.makeMove(state, move.boardIndex, move.cellIndex);
+      assert.equal(res.ok, true, `Illegal Ultimate move by ${diff}: ${res.reason}`);
+      state = res.state;
+    }
+  }
+});
