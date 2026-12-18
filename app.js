@@ -788,11 +788,38 @@
     return true;
   }
 
+  let scanCanvas = null;
+  let scanCtx = null;
+
+  function decodeQrFromSource(source, srcWidth, srcHeight) {
+    if (!srcWidth || !srcHeight) return null;
+    const maxDim = 640;
+    const scale = Math.min(1, maxDim / Math.max(srcWidth, srcHeight));
+    const w = Math.max(1, Math.round(srcWidth * scale));
+    const h = Math.max(1, Math.round(srcHeight * scale));
+
+    if (!scanCanvas) {
+      scanCanvas = document.createElement('canvas');
+      scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (scanCanvas.width !== w || scanCanvas.height !== h) {
+      scanCanvas.width = w;
+      scanCanvas.height = h;
+    }
+
+    scanCtx.drawImage(source, 0, 0, w, h);
+    if (typeof window.jsQR === 'function') {
+      const imgData = scanCtx.getImageData(0, 0, w, h);
+      const result = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+      if (result && result.data) return result.data;
+    }
+    return null;
+  }
+
   async function openQrScanner() {
     els.qrScannerModal.classList.remove('hidden');
     els.qrScannerStatus.textContent = 'Kamera wird gestartet...';
 
-    const hasBarcodeDetector = typeof window.BarcodeDetector !== 'undefined';
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       els.qrScannerStatus.textContent =
         'Kein Kamerazugriff verfügbar. Wähle unten ein QR-Code-Bild aus.';
@@ -801,32 +828,28 @@
 
     try {
       qrStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
+        video: { facingMode: { ideal: 'environment' } },
         audio: false
       });
       els.qrVideo.srcObject = qrStream;
       await els.qrVideo.play();
-
-      if (!hasBarcodeDetector) {
-        els.qrScannerStatus.textContent =
-          'Live-Scan wird von diesem Browser nicht unterstützt. Nutze deine Smartphone-Kamera oder wähle ein QR-Code-Bild aus.';
-        return;
-      }
-
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
       els.qrScannerStatus.textContent = 'Halte den QR-Code in das Feld...';
 
-      qrScanTimer = setInterval(async () => {
+      qrScanTimer = setInterval(() => {
         if (!qrStream || els.qrVideo.readyState < 2) return;
         try {
-          const codes = await detector.detect(els.qrVideo);
-          if (codes && codes.length > 0 && codes[0].rawValue) {
-            handleScannedQrText(codes[0].rawValue);
+          const decoded = decodeQrFromSource(
+            els.qrVideo,
+            els.qrVideo.videoWidth,
+            els.qrVideo.videoHeight
+          );
+          if (decoded) {
+            handleScannedQrText(decoded);
           }
         } catch {
           // Ignore single-frame detection errors
         }
-      }, 280);
+      }, 180);
     } catch {
       els.qrScannerStatus.textContent =
         'Kamerazugriff verweigert oder keine Kamera gefunden. Wähle ein QR-Code-Bild aus.';
@@ -835,18 +858,12 @@
 
   async function handleQrImageFile(file) {
     if (!file) return;
-    if (typeof window.BarcodeDetector === 'undefined') {
-      els.qrScannerStatus.textContent =
-        'Dieser Browser unterstützt BarcodeDetector nicht. Scanne mit der Smartphone-Kamera oder gib den Code direkt ein.';
-      return;
-    }
     try {
       const bitmap = await createImageBitmap(file);
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      const codes = await detector.detect(bitmap);
+      const decoded = decodeQrFromSource(bitmap, bitmap.width, bitmap.height);
       if (bitmap.close) bitmap.close();
-      if (codes && codes.length > 0 && codes[0].rawValue) {
-        handleScannedQrText(codes[0].rawValue);
+      if (decoded) {
+        handleScannedQrText(decoded);
       } else {
         els.qrScannerStatus.textContent = 'Im Bild wurde kein QR-Code gefunden.';
       }

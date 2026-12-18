@@ -313,19 +313,25 @@
   function writeFormatInfo(mat, mask) {
     // Error correction Level M = 00
     const data = (0b00 << 3) | mask;
-    let rem = data;
-    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
+    let rem = data << 10;
+    for (let i = 14; i >= 10; i--) {
+      if ((rem >> i) & 1) {
+        rem ^= 0x537 << (i - 10);
+      }
+    }
     const bits = ((data << 10) | rem) ^ 0x5412;
 
     const size = mat.size;
-    for (let i = 0; i <= 5; i++) setFunc(mat, 8, i, (bits >> i) & 1);
-    setFunc(mat, 8, 7, (bits >> 6) & 1);
+    // Bit 14 (MSB) -> (8,0), ..., bit 0 (LSB) -> (0,8)
+    for (let i = 0; i <= 5; i++) setFunc(mat, 8, i, (bits >> (14 - i)) & 1);
+    setFunc(mat, 8, 7, (bits >> 8) & 1);
     setFunc(mat, 8, 8, (bits >> 7) & 1);
-    setFunc(mat, 7, 8, (bits >> 8) & 1);
-    for (let i = 9; i < 15; i++) setFunc(mat, 14 - i, 8, (bits >> i) & 1);
+    setFunc(mat, 7, 8, (bits >> 6) & 1);
+    for (let i = 9; i < 15; i++) setFunc(mat, 14 - i, 8, (bits >> (14 - i)) & 1);
 
-    for (let i = 0; i < 8; i++) setFunc(mat, size - 1 - i, 8, (bits >> i) & 1);
-    for (let i = 8; i < 15; i++) setFunc(mat, 8, size - 15 + i, (bits >> i) & 1);
+    // Bottom-left (bits 14..8) and top-right (bits 7..0)
+    for (let i = 0; i < 7; i++) setFunc(mat, size - 1 - i, 8, (bits >> (14 - i)) & 1);
+    for (let i = 7; i < 15; i++) setFunc(mat, 8, size - 15 + i, (bits >> (14 - i)) & 1);
   }
 
   function computePenalty(modules) {
