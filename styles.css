@@ -3459,16 +3459,6 @@ kbd {
   white-space: nowrap;
 }
 
-.profile-reset-btn {
-  padding: 7px 10px;
-  font-size: 0.78rem;
-}
-
-.profile-reset-btn.confirm-state {
-  color: var(--x-color);
-  border-color: var(--x-color);
-}
-
 .profile-quick-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

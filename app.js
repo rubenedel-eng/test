@@ -239,7 +239,6 @@
     profileStatPeak: document.getElementById('profileStatPeak'),
     profileHistoryWrap: document.getElementById('profileHistoryWrap'),
     profileEloHistory: document.getElementById('profileEloHistory'),
-    resetEloBtn: document.getElementById('resetEloBtn'),
     profileThemeToggleBtn: document.getElementById('profileThemeToggleBtn'),
     profileSoundToggleBtn: document.getElementById('profileSoundToggleBtn'),
     turnChipX: document.getElementById('turnChipX'),
@@ -272,8 +271,6 @@
   let eloProfile = loadEloProfile();
   let appliedEloRoundKeys = new Set();
   let lastRoundEloResult = null;
-  let eloResetArmed = false;
-  let eloResetTimer = null;
   let globalNameHintTimer = null;
   let activeBotHumanSymbol = prefs.botHumanSymbol === 'O' ? 'O' : 'X';
   let currentScreen = 'game_select'; // 'game_select' | 'menu' | 'bot_setup' | 'lobby' | 'local' | 'bot' | 'online'
@@ -2387,35 +2384,26 @@
     }
   }
 
-  function disarmEloReset() {
-    eloResetArmed = false;
-    if (eloResetTimer) {
-      clearTimeout(eloResetTimer);
-      eloResetTimer = null;
-    }
-    if (els.resetEloBtn) {
-      els.resetEloBtn.textContent = 'Elo zurücksetzen';
-      els.resetEloBtn.classList.remove('confirm-state');
-    }
-  }
-
   function openProfileSettings() {
     if (!els.profileSettingsModal) return;
     if (els.globalPlayerNameInput) {
       els.globalPlayerNameInput.value = prefs.onlineName || prefs.botPlayerName || prefs.nameX || 'Spieler';
     }
     if (els.globalNameHint) {
-      els.globalNameHint.textContent = 'Gilt für Online, gegen Bots und als Spieler 1 lokal.';
+      if (globalNameHintTimer) {
+        clearTimeout(globalNameHintTimer);
+        globalNameHintTimer = null;
+      }
+      els.globalNameHint.textContent = '';
       els.globalNameHint.classList.remove('saved');
+      els.globalNameHint.classList.add('hidden');
     }
-    disarmEloReset();
     renderEloUi();
     els.profileSettingsModal.classList.remove('hidden');
   }
 
   function closeProfileSettings() {
     if (!els.profileSettingsModal) return;
-    disarmEloReset();
     els.profileSettingsModal.classList.add('hidden');
   }
 
@@ -2439,10 +2427,12 @@
       if (globalNameHintTimer) clearTimeout(globalNameHintTimer);
       els.globalNameHint.textContent = `Gespeichert als „${clean}“.`;
       els.globalNameHint.classList.add('saved');
+      els.globalNameHint.classList.remove('hidden');
       globalNameHintTimer = setTimeout(() => {
         if (els.globalNameHint) {
-          els.globalNameHint.textContent = 'Gilt für Online, gegen Bots und als Spieler 1 lokal.';
+          els.globalNameHint.textContent = '';
           els.globalNameHint.classList.remove('saved');
+          els.globalNameHint.classList.add('hidden');
         }
         globalNameHintTimer = null;
       }, 2000);
@@ -3408,26 +3398,6 @@
         prefs.soundEnabled = !prefs.soundEnabled;
         savePrefs();
         renderSoundToggle();
-      });
-    }
-    if (els.resetEloBtn && Elo) {
-      els.resetEloBtn.addEventListener('click', () => {
-        if (!eloResetArmed) {
-          eloResetArmed = true;
-          els.resetEloBtn.textContent = 'Wirklich auf 1200 zurücksetzen?';
-          els.resetEloBtn.classList.add('confirm-state');
-          eloResetTimer = setTimeout(disarmEloReset, 4000);
-          return;
-        }
-        eloProfile = Elo.createProfile();
-        appliedEloRoundKeys.clear();
-        lastRoundEloResult = null;
-        saveEloProfile();
-        disarmEloReset();
-        if (onlineSession && typeof onlineSession.updateProfile === 'function') {
-          onlineSession.updateProfile({ elo: eloProfile.rating, games: eloProfile.games });
-        }
-        render();
       });
     }
 

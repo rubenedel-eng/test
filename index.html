@@ -10,7 +10,7 @@
   <meta id="themeColorMeta" name="theme-color" content="#161514" />
   <title>Spiele-Hub — Tic-Tac-Toe, Vier Gewinnt &amp; Mühle</title>
   <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9), Vier Gewinnt (7×6) oder Mühle gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261218m" />
+  <link rel="stylesheet" href="styles.css?v=20261218n" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -702,7 +702,7 @@
             <input id="globalPlayerNameInput" type="text" maxlength="18" placeholder="Dein Name" autocomplete="nickname" />
             <button id="saveGlobalNameBtn" class="btn btn-primary" type="submit">Speichern</button>
           </div>
-          <p id="globalNameHint" class="profile-hint">Gilt für Online, gegen Bots und als Spieler 1 lokal.</p>
+          <p id="globalNameHint" class="profile-hint hidden"></p>
         </div>
       </form>
 
@@ -745,9 +745,6 @@
           <span class="profile-history-title">Letzte Online-Partien</span>
           <ul id="profileEloHistory" class="profile-history-list"></ul>
         </div>
-
-        <p class="profile-hint">Wird nur bei Online-Partien berechnet (Start 1200, im Browser gespeichert).</p>
-        <button id="resetEloBtn" class="btn btn-ghost btn-full profile-reset-btn" type="button">Elo zurücksetzen</button>
       </div>
 
       <div class="profile-section profile-quick-row">
@@ -757,16 +754,16 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218m"></script>
-  <script src="ultimate.js?v=20261218m"></script>
-  <script src="connect4.js?v=20261218m"></script>
-  <script src="muehle.js?v=20261218m"></script>
-  <script src="elo.js?v=20261218m"></script>
-  <script src="bot.js?v=20261218m"></script>
-  <script src="jsqr.min.js?v=20261218m"></script>
-  <script src="qr.js?v=20261218m"></script>
-  <script src="mqtt-ws.js?v=20261218m"></script>
-  <script src="online.js?v=20261218m"></script>
-  <script src="app.js?v=20261218m"></script>
+  <script src="game.js?v=20261218n"></script>
+  <script src="ultimate.js?v=20261218n"></script>
+  <script src="connect4.js?v=20261218n"></script>
+  <script src="muehle.js?v=20261218n"></script>
+  <script src="elo.js?v=20261218n"></script>
+  <script src="bot.js?v=20261218n"></script>
+  <script src="jsqr.min.js?v=20261218n"></script>
+  <script src="qr.js?v=20261218n"></script>
+  <script src="mqtt-ws.js?v=20261218n"></script>
+  <script src="online.js?v=20261218n"></script>
+  <script src="app.js?v=20261218n"></script>
 </body>
 </html>
