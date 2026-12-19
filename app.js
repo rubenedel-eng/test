@@ -113,6 +113,8 @@
     lobbySetupPanels: document.getElementById('lobbySetupPanels'),
     onlineRankedBtn: document.getElementById('onlineRankedBtn'),
     onlineUnrankedBtn: document.getElementById('onlineUnrankedBtn'),
+    quickMatchVariantPill: document.getElementById('quickMatchVariantPill'),
+    findRandomMatchBtn: document.getElementById('findRandomMatchBtn'),
     onlineVariantField: document.getElementById('onlineVariantField'),
     onlineVariantSelect: document.getElementById('onlineVariantSelect'),
     onlineHostRolePill: document.getElementById('onlineHostRolePill'),
@@ -130,6 +132,12 @@
     onlineWaitingBox: document.getElementById('onlineWaitingBox'),
     onlineLobbyStatus: document.getElementById('onlineLobbyStatus'),
     waitingRankedBadge: document.getElementById('waitingRankedBadge'),
+    matchmakingMeta: document.getElementById('matchmakingMeta'),
+    matchmakingVariantLabel: document.getElementById('matchmakingVariantLabel'),
+    matchmakingTimer: document.getElementById('matchmakingTimer'),
+    mmFallbackBox: document.getElementById('mmFallbackBox'),
+    mmPlayBotBtn: document.getElementById('mmPlayBotBtn'),
+    mmCreateRoomBtn: document.getElementById('mmCreateRoomBtn'),
     roomCodeSection: document.getElementById('roomCodeSection'),
     roomQrContainer: document.getElementById('roomQrContainer'),
     roomCodeDisplay: document.getElementById('roomCodeDisplay'),
@@ -280,6 +288,10 @@
   let localState = createLocalState(prefs.variant);
   let onlineSession = null;
   let onlineSnapshot = null;
+  let matchmaker = null;
+  let matchmakingSnapshot = null;
+  let matchmakingTickTimer = null;
+  let activeMatchIsQuick = false;
   let prevOnlineMoveKey = '';
   let lastRenderedQrRoom = '';
   let qrStream = null;
@@ -931,18 +943,39 @@
     render();
   }
 
+  function cancelMatchmaking() {
+    if (matchmakingTickTimer) {
+      clearInterval(matchmakingTickTimer);
+      matchmakingTickTimer = null;
+    }
+    if (matchmaker) {
+      matchmaker.cancel();
+      matchmaker = null;
+    }
+    matchmakingSnapshot = null;
+  }
+
   function cleanupOnlineSession() {
     resetTurnTimerKey();
+    cancelMatchmaking();
     if (onlineSession) {
       onlineSession.leave();
       onlineSession = null;
     }
     onlineSnapshot = null;
+    activeMatchIsQuick = false;
     prevOnlineMoveKey = '';
     lastRenderedQrRoom = '';
     lastRoundEloResult = null;
     closeQrShareModal();
     closeQrScanner();
+  }
+
+  function getQuickMatchVariantLabel(variant) {
+    if (variant === 'ultimate') return 'Ultimate 9×9';
+    if (variant === 'connect4') return 'Vier Gewinnt';
+    if (variant === 'muehle') return 'Mühle';
+    return 'Standard 3×3';
   }
 
   function renderVariantSelector() {
@@ -958,6 +991,10 @@
     els.botVariantField.classList.toggle('hidden', isDisc);
     els.onlineVariantField.classList.toggle('hidden', isDisc);
     els.localVariantField.classList.toggle('hidden', isDisc);
+
+    if (els.quickMatchVariantPill) {
+      els.quickMatchVariantPill.textContent = getQuickMatchVariantLabel(getEffectiveVariant());
+    }
 
     if (isC4) {
       els.menuHeroTitle.textContent = 'Bereit für Vier Gewinnt?';
@@ -1099,7 +1136,9 @@
       } else if (currentScreen === 'local') {
         els.headerSubtitle.textContent = '7×6 · Lokal auf einem Gerät';
       } else if (currentScreen === 'online' && onlineSnapshot) {
-        els.headerSubtitle.textContent = `Online · Raum ${onlineSnapshot.roomCode}`;
+        els.headerSubtitle.textContent = activeMatchIsQuick
+          ? 'Online · Zufallsmatch'
+          : `Online · Raum ${onlineSnapshot.roomCode}`;
       }
     } else if (isMuehle) {
       els.headerTitle.textContent = 'Mühle';
@@ -1114,7 +1153,9 @@
       } else if (currentScreen === 'local') {
         els.headerSubtitle.textContent = '9 Steine · Lokal auf einem Gerät';
       } else if (currentScreen === 'online' && onlineSnapshot) {
-        els.headerSubtitle.textContent = `Mühle Online · Raum ${onlineSnapshot.roomCode}`;
+        els.headerSubtitle.textContent = activeMatchIsQuick
+          ? 'Mühle Online · Zufallsmatch'
+          : `Mühle Online · Raum ${onlineSnapshot.roomCode}`;
       }
     } else {
       els.headerTitle.textContent = 'Tic-Tac-Toe';
@@ -1134,9 +1175,18 @@
           : 'Standard (3×3) · Lokal auf einem Gerät';
       } else if (currentScreen === 'online' && onlineSnapshot) {
         const varLabel = ultimateMode ? 'Ultimate' : 'Standard';
-        els.headerSubtitle.textContent = `${varLabel} Online · Raum ${onlineSnapshot.roomCode}`;
+        els.headerSubtitle.textContent = activeMatchIsQuick
+          ? `${varLabel} Online · Zufallsmatch`
+          : `${varLabel} Online · Raum ${onlineSnapshot.roomCode}`;
       }
     }
+  }
+
+  function formatElapsedMmSs(startedAt) {
+    const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    const m = Math.floor(sec / 60);
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
   }
 
   function renderLobby() {
@@ -1150,11 +1200,51 @@
       els.onlineUnrankedBtn.setAttribute('aria-selected', String(!isRankedPref));
     }
 
+    if (els.quickMatchVariantPill) {
+      els.quickMatchVariantPill.textContent = getQuickMatchVariantLabel(getEffectiveVariant());
+    }
+
+    // Active random matchmaking queue state
+    if (matchmaker && matchmakingSnapshot && matchmakingSnapshot.phase !== 'error') {
+      els.lobbySetupPanels.classList.add('hidden');
+      els.onlineWaitingBox.classList.remove('hidden');
+      els.roomCodeSection.classList.add('hidden');
+      els.onlineLobbyStatus.textContent = matchmakingSnapshot.statusMessage;
+      els.cancelOnlineBtn.textContent = 'Suche abbrechen';
+
+      if (els.waitingRankedBadge) {
+        const mmRanked = matchmakingSnapshot.ranked !== false;
+        els.waitingRankedBadge.textContent = mmRanked ? 'Mit Rang' : 'Ohne Rang';
+        els.waitingRankedBadge.className = `role-pill ${mmRanked ? 'role-o' : 'role-neutral'}`;
+      }
+      if (els.matchmakingMeta) els.matchmakingMeta.classList.remove('hidden');
+      if (els.matchmakingVariantLabel) {
+        els.matchmakingVariantLabel.textContent = getQuickMatchVariantLabel(matchmakingSnapshot.variant);
+      }
+      if (els.matchmakingTimer) {
+        els.matchmakingTimer.textContent = formatElapsedMmSs(matchmakingSnapshot.startedAt);
+      }
+      if (els.mmFallbackBox) {
+        const elapsedSec = Math.floor((Date.now() - matchmakingSnapshot.startedAt) / 1000);
+        const showFallback = matchmakingSnapshot.phase === 'searching' && elapsedSec >= 15;
+        els.mmFallbackBox.classList.toggle('hidden', !showFallback);
+      }
+      return;
+    }
+
+    if (els.matchmakingMeta) els.matchmakingMeta.classList.add('hidden');
+    if (els.mmFallbackBox) els.mmFallbackBox.classList.add('hidden');
+    els.cancelOnlineBtn.textContent = 'Abbrechen';
+
     if (!onlineSession || !onlineSnapshot || onlineSnapshot.phase === 'error') {
       els.lobbySetupPanels.classList.remove('hidden');
       els.onlineWaitingBox.classList.add('hidden');
-      if (onlineSnapshot && onlineSnapshot.phase === 'error' && onlineSnapshot.errorMessage) {
-        els.lobbyErrorText.textContent = onlineSnapshot.errorMessage;
+      const errMsg =
+        (onlineSnapshot && onlineSnapshot.phase === 'error' && onlineSnapshot.errorMessage) ||
+        (matchmakingSnapshot && matchmakingSnapshot.phase === 'error' && matchmakingSnapshot.errorMessage) ||
+        '';
+      if (errMsg) {
+        els.lobbyErrorText.textContent = errMsg;
         els.lobbyErrorText.classList.remove('hidden');
       } else {
         els.lobbyErrorText.classList.add('hidden');
@@ -1167,7 +1257,7 @@
     els.onlineLobbyStatus.textContent = onlineSnapshot.statusMessage;
 
     if (els.waitingRankedBadge) {
-      if (onlineSnapshot.role === 'host') {
+      if (onlineSnapshot.role === 'host' || activeMatchIsQuick) {
         const roomRanked = onlineSnapshot.ranked !== false;
         els.waitingRankedBadge.textContent = roomRanked ? 'Mit Rang' : 'Ohne Rang';
         els.waitingRankedBadge.className = `role-pill ${roomRanked ? 'role-o' : 'role-neutral'}`;
@@ -1176,7 +1266,7 @@
       }
     }
 
-    if (onlineSnapshot.role === 'host') {
+    if (onlineSnapshot.role === 'host' && !activeMatchIsQuick) {
       els.roomCodeSection.classList.remove('hidden');
       els.roomCodeDisplay.textContent = onlineSnapshot.roomCode;
       if (QR && lastRenderedQrRoom !== onlineSnapshot.roomCode) {
@@ -1195,6 +1285,9 @@
     els.controlsBar.classList.toggle('online-controls', Boolean(isOnline));
 
     if (!isOnline) return;
+
+    if (els.showGameQrBtn) els.showGameQrBtn.classList.toggle('hidden', activeMatchIsQuick);
+    if (els.copyGameInviteBtn) els.copyGameInviteBtn.classList.toggle('hidden', activeMatchIsQuick);
 
     const snap = onlineSnapshot;
     els.onlineConnDot.className = 'conn-dot';
@@ -2884,6 +2977,76 @@
     }
   }
 
+  function startRandomMatchmaking() {
+    if (!Online || typeof Online.createMatchmaker !== 'function') return;
+    cleanupOnlineSession();
+
+    const myName = (els.onlineNameInput.value || '').trim() || 'Spieler';
+    prefs.onlineName = myName;
+    if (prefs.game === 'tictactoe') {
+      prefs.variant = els.onlineVariantSelect.value === 'ultimate' ? 'ultimate' : 'classic';
+    }
+    savePrefs();
+
+    const variant = getEffectiveVariant();
+    const ranked = prefs.onlineRanked !== false;
+
+    matchmaker = Online.createMatchmaker({
+      variant,
+      ranked,
+      playerName: myName,
+      playerElo: eloProfile.rating,
+      playerGames: eloProfile.games,
+      onUpdate: (snap) => {
+        matchmakingSnapshot = snap;
+        if (snap.phase === 'error') {
+          if (matchmakingTickTimer) {
+            clearInterval(matchmakingTickTimer);
+            matchmakingTickTimer = null;
+          }
+          matchmaker = null;
+        }
+        renderLobby();
+      },
+      onMatch: (match) => {
+        if (matchmakingTickTimer) {
+          clearInterval(matchmakingTickTimer);
+          matchmakingTickTimer = null;
+        }
+        matchmaker = null;
+        matchmakingSnapshot = null;
+        activeMatchIsQuick = true;
+
+        onlineSession = Online.createOnlineSession({
+          role: match.role,
+          roomCode: match.roomCode,
+          variant: match.variant,
+          ranked: match.ranked,
+          playerName: myName,
+          playerElo: eloProfile.rating,
+          playerGames: eloProfile.games,
+          mode: 'free',
+          starterMode: 'random',
+          turnTimeLimitSec: 120,
+          alternateStarter: true,
+          onUpdate: handleOnlineUpdate
+        });
+        onlineSnapshot = onlineSession.getSnapshot();
+        onlineSession.start();
+        render();
+      }
+    });
+
+    matchmakingSnapshot = matchmaker.getSnapshot();
+    matchmaker.start();
+    matchmakingTickTimer = setInterval(() => {
+      if (matchmaker && currentScreen === 'lobby') {
+        renderLobby();
+      }
+    }, 1000);
+    render();
+  }
+
   function startOnlineHost() {
     cleanupOnlineSession();
     const myName = (els.onlineNameInput.value || '').trim() || 'Spieler 1';
@@ -3342,6 +3505,21 @@
         savePrefs();
         renderLobby();
       });
+    }
+
+    if (els.findRandomMatchBtn) {
+      els.findRandomMatchBtn.addEventListener('click', startRandomMatchmaking);
+    }
+
+    if (els.mmPlayBotBtn) {
+      els.mmPlayBotBtn.addEventListener('click', () => {
+        cleanupOnlineSession();
+        setScreen('bot_setup');
+      });
+    }
+
+    if (els.mmCreateRoomBtn) {
+      els.mmCreateRoomBtn.addEventListener('click', startOnlineHost);
     }
 
     els.createRoomBtn.addEventListener('click', startOnlineHost);

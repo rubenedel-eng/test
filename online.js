@@ -612,10 +612,354 @@
     };
   }
 
+  function createMatchmaker(options = {}) {
+    const variant =
+      options.variant === 'ultimate'
+        ? 'ultimate'
+        : options.variant === 'connect4'
+        ? 'connect4'
+        : options.variant === 'muehle'
+        ? 'muehle'
+        : 'classic';
+    const ranked = options.ranked !== false;
+    const topic = `${TOPIC_PREFIX}mm/${variant}/${ranked ? 'ranked' : 'unranked'}`;
+    const playerId =
+      options.playerId ||
+      `mm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const myName = (options.playerName || 'Spieler').trim() || 'Spieler';
+    const myElo = Number.isFinite(Number(options.playerElo))
+      ? Math.round(Number(options.playerElo))
+      : 1200;
+    const myGames = Number.isFinite(Number(options.playerGames))
+      ? Math.max(0, Math.floor(Number(options.playerGames)))
+      : 0;
+    const brokers = options.brokers || DEFAULT_BROKERS;
+    const clientFactory = options.clientFactory || MqttWs.createClient;
+    const onUpdate = typeof options.onUpdate === 'function' ? options.onUpdate : () => {};
+    const onMatch = typeof options.onMatch === 'function' ? options.onMatch : () => {};
+    const seekIntervalMs = Number(options.seekIntervalMs) > 0 ? Number(options.seekIntervalMs) : 1500;
+    const offerTimeoutMs = Number(options.offerTimeoutMs) > 0 ? Number(options.offerTimeoutMs) : 4000;
+    const closeDelayMs =
+      options.closeDelayMs !== undefined ? Math.max(0, Number(options.closeDelayMs)) : 120;
+
+    let phase = 'connecting'; // 'connecting' | 'searching' | 'offering' | 'matched' | 'cancelled' | 'error'
+    let statusMessage = 'Verbinde mit Spielersuche...';
+    let errorMessage = null;
+    let startedAt = Date.now();
+    let pendingOffer = null; // { otherId, offerId, roomCode, oppName, oppElo, oppGames }
+    let destroyed = false;
+    let client = null;
+    let seekTimer = null;
+    let offerTimer = null;
+    let closeTimer = null;
+    let lastSeekReplyAt = 0;
+    const recentDeclines = new Map(); // otherId -> expiresAt
+
+    function snapshot() {
+      return {
+        phase,
+        variant,
+        ranked,
+        playerId,
+        statusMessage,
+        errorMessage,
+        startedAt
+      };
+    }
+
+    function notify() {
+      if (!destroyed) onUpdate(snapshot());
+    }
+
+    function clearTimers() {
+      if (seekTimer) {
+        clearInterval(seekTimer);
+        seekTimer = null;
+      }
+      if (offerTimer) {
+        clearTimeout(offerTimer);
+        offerTimer = null;
+      }
+    }
+
+    function closeClient() {
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      if (client) {
+        try {
+          client.close();
+        } catch {
+          // Ignore close errors
+        }
+        client = null;
+      }
+    }
+
+    function publishJson(payload) {
+      if (!client) return false;
+      return client.publish(topic, JSON.stringify({ ...payload, ts: Date.now() }));
+    }
+
+    function sendSeek() {
+      if (destroyed || phase !== 'searching') return;
+      publishJson({
+        type: 'seek',
+        playerId,
+        name: myName,
+        elo: myElo,
+        games: myGames
+      });
+    }
+
+    function returnToSearching() {
+      if (destroyed || phase === 'matched' || phase === 'cancelled' || phase === 'error') return;
+      if (offerTimer) {
+        clearTimeout(offerTimer);
+        offerTimer = null;
+      }
+      pendingOffer = null;
+      phase = 'searching';
+      statusMessage = 'Suche zufälligen Gegner...';
+      notify();
+      sendSeek();
+    }
+
+    function finishMatch(matchInfo) {
+      if (destroyed || phase === 'matched') return;
+      phase = 'matched';
+      clearTimers();
+      statusMessage = `Gegner gefunden: ${matchInfo.opponentName}!`;
+      notify();
+      destroyed = true;
+      if (closeDelayMs > 0) {
+        closeTimer = setTimeout(closeClient, closeDelayMs);
+      } else {
+        closeClient();
+      }
+      onMatch(matchInfo);
+    }
+
+    function isDeclinedRecently(otherId) {
+      const expiresAt = recentDeclines.get(otherId);
+      if (!expiresAt) return false;
+      if (Date.now() >= expiresAt) {
+        recentDeclines.delete(otherId);
+        return false;
+      }
+      return true;
+    }
+
+    function handleMessage(msg) {
+      if (destroyed || !msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'seek') {
+        const otherId = String(msg.playerId || '');
+        if (!otherId || otherId === playerId) return;
+        if (phase !== 'searching') return;
+        if (isDeclinedRecently(otherId)) return;
+
+        // Deterministic tie-breaker: higher playerId sends the offer
+        if (playerId > otherId) {
+          const offerId = `of_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+          const roomCode = generateRoomCode(6);
+          pendingOffer = {
+            otherId,
+            offerId,
+            roomCode,
+            oppName: (msg.name || 'Spieler').trim() || 'Spieler',
+            oppElo: Number.isFinite(Number(msg.elo)) ? Math.round(Number(msg.elo)) : 1200,
+            oppGames: Number.isFinite(Number(msg.games)) ? Math.max(0, Math.floor(Number(msg.games))) : 0
+          };
+          phase = 'offering';
+          statusMessage = 'Gegner gefunden — verbinde...';
+          notify();
+          publishJson({
+            type: 'offer',
+            from: playerId,
+            to: otherId,
+            offerId,
+            roomCode,
+            name: myName,
+            elo: myElo,
+            games: myGames
+          });
+          if (offerTimer) clearTimeout(offerTimer);
+          offerTimer = setTimeout(() => {
+            if (phase === 'offering' && pendingOffer && pendingOffer.offerId === offerId) {
+              recentDeclines.set(otherId, Date.now() + 1200);
+              returnToSearching();
+            }
+          }, offerTimeoutMs);
+        } else {
+          // Reply with a fresh seek so the higher-ID peer can immediately offer
+          const now = Date.now();
+          if (now - lastSeekReplyAt > 450) {
+            lastSeekReplyAt = now;
+            sendSeek();
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'offer') {
+        if (msg.to !== playerId) return;
+        const fromId = String(msg.from || '');
+        if (!fromId || fromId === playerId) return;
+
+        if (phase !== 'searching') {
+          publishJson({
+            type: 'decline',
+            from: playerId,
+            to: fromId,
+            offerId: msg.offerId
+          });
+          return;
+        }
+
+        const roomCode = normalizeRoomCode(msg.roomCode);
+        if (!roomCode || roomCode.length < 4) return;
+
+        const oppName = (msg.name || 'Spieler').trim() || 'Spieler';
+        const oppElo = Number.isFinite(Number(msg.elo)) ? Math.round(Number(msg.elo)) : 1200;
+        const oppGames = Number.isFinite(Number(msg.games)) ? Math.max(0, Math.floor(Number(msg.games))) : 0;
+
+        publishJson({
+          type: 'accept',
+          from: playerId,
+          to: fromId,
+          offerId: msg.offerId,
+          roomCode,
+          name: myName,
+          elo: myElo,
+          games: myGames
+        });
+
+        finishMatch({
+          role: 'guest',
+          roomCode,
+          variant,
+          ranked,
+          opponentName: oppName,
+          opponentElo: oppElo,
+          opponentGames: oppGames
+        });
+        return;
+      }
+
+      if (msg.type === 'accept') {
+        if (msg.to !== playerId) return;
+        if (phase !== 'offering' || !pendingOffer || pendingOffer.offerId !== msg.offerId) return;
+        const match = pendingOffer;
+        pendingOffer = null;
+        finishMatch({
+          role: 'host',
+          roomCode: match.roomCode,
+          variant,
+          ranked,
+          opponentName: (msg.name || match.oppName || 'Spieler').trim() || 'Spieler',
+          opponentElo: Number.isFinite(Number(msg.elo)) ? Math.round(Number(msg.elo)) : match.oppElo,
+          opponentGames: Number.isFinite(Number(msg.games))
+            ? Math.max(0, Math.floor(Number(msg.games)))
+            : match.oppGames
+        });
+        return;
+      }
+
+      if (msg.type === 'decline') {
+        if (msg.to !== playerId) return;
+        if (phase === 'offering' && pendingOffer && pendingOffer.offerId === msg.offerId) {
+          recentDeclines.set(pendingOffer.otherId, Date.now() + 1200);
+          returnToSearching();
+        }
+        return;
+      }
+
+      if (msg.type === 'cancel') {
+        if (phase === 'offering' && pendingOffer && pendingOffer.otherId === msg.playerId) {
+          returnToSearching();
+        }
+      }
+    }
+
+    function start() {
+      startedAt = Date.now();
+      client = clientFactory(brokers);
+      client.subscribe(topic);
+
+      client.on('connect', () => {
+        if (destroyed) return;
+        if (phase === 'connecting') {
+          statusMessage = 'Suche zufälligen Gegner...';
+          notify();
+        }
+      });
+
+      client.on('subscribed', () => {
+        if (destroyed) return;
+        if (phase === 'connecting') {
+          phase = 'searching';
+          statusMessage = 'Suche zufälligen Gegner...';
+          notify();
+          sendSeek();
+          if (!destroyed && phase === 'searching') {
+            if (seekTimer) clearInterval(seekTimer);
+            seekTimer = setInterval(sendSeek, seekIntervalMs);
+          }
+        }
+      });
+
+      client.on('message', (t, rawPayload) => {
+        if (t !== topic || destroyed) return;
+        try {
+          handleMessage(JSON.parse(rawPayload));
+        } catch {
+          // Ignore malformed JSON
+        }
+      });
+
+      client.on('close', () => {
+        if (destroyed || phase === 'error' || phase === 'matched') return;
+        statusMessage = 'Verbindung unterbrochen, verbinde neu...';
+        notify();
+      });
+
+      client.on('error', (err) => {
+        if (destroyed) return;
+        clearTimers();
+        phase = 'error';
+        errorMessage = err.message || 'Verbindung zur Spielersuche fehlgeschlagen.';
+        statusMessage = errorMessage;
+        notify();
+      });
+
+      client.connect();
+    }
+
+    function cancel() {
+      if (destroyed) return;
+      if (client) {
+        publishJson({ type: 'cancel', playerId });
+      }
+      destroyed = true;
+      phase = 'cancelled';
+      clearTimers();
+      closeClient();
+    }
+
+    return {
+      start,
+      cancel,
+      getSnapshot: snapshot
+    };
+  }
+
   return {
     DEFAULT_BROKERS,
     generateRoomCode,
     normalizeRoomCode,
-    createOnlineSession
+    createOnlineSession,
+    createMatchmaker
   };
 });

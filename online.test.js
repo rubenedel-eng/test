@@ -592,3 +592,242 @@ test('online unranked flag (ranked: false) syncs via welcome and sync and defaul
   rGuest.leave();
   rHost.leave();
 });
+
+test('createMatchmaker pairs two players with deterministic host/guest roles and matching roomCode', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of Array.from(set)) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  let matchA = null;
+  let matchB = null;
+  const mmA = Online.createMatchmaker({
+    variant: 'connect4',
+    ranked: true,
+    playerId: 'mm_001',
+    playerName: 'Anna',
+    playerElo: 1250,
+    closeDelayMs: 0,
+    clientFactory: createMockClient,
+    onMatch: (m) => {
+      matchA = m;
+    }
+  });
+  const mmB = Online.createMatchmaker({
+    variant: 'connect4',
+    ranked: true,
+    playerId: 'mm_002',
+    playerName: 'Ben',
+    playerElo: 1300,
+    closeDelayMs: 0,
+    clientFactory: createMockClient,
+    onMatch: (m) => {
+      matchB = m;
+    }
+  });
+
+  mmA.start();
+  mmB.start();
+
+  assert.ok(matchA, 'Player A should be matched');
+  assert.ok(matchB, 'Player B should be matched');
+  assert.equal(matchA.role, 'guest');
+  assert.equal(matchB.role, 'host');
+  assert.equal(matchA.roomCode, matchB.roomCode);
+  assert.equal(matchA.variant, 'connect4');
+  assert.equal(matchB.variant, 'connect4');
+  assert.equal(matchA.ranked, true);
+  assert.equal(matchB.ranked, true);
+  assert.equal(matchA.opponentName, 'Ben');
+  assert.equal(matchB.opponentName, 'Anna');
+  assert.equal(matchA.opponentElo, 1300);
+  assert.equal(matchB.opponentElo, 1250);
+
+  mmA.cancel();
+  mmB.cancel();
+});
+
+test('createMatchmaker isolates queues by variant and ranked flag', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of Array.from(set)) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  let matched = false;
+  const mmRanked = Online.createMatchmaker({
+    variant: 'classic',
+    ranked: true,
+    playerId: 'mm_010',
+    closeDelayMs: 0,
+    clientFactory: createMockClient,
+    onMatch: () => {
+      matched = true;
+    }
+  });
+  const mmUnranked = Online.createMatchmaker({
+    variant: 'classic',
+    ranked: false,
+    playerId: 'mm_020',
+    closeDelayMs: 0,
+    clientFactory: createMockClient,
+    onMatch: () => {
+      matched = true;
+    }
+  });
+  const mmUltimate = Online.createMatchmaker({
+    variant: 'ultimate',
+    ranked: true,
+    playerId: 'mm_030',
+    closeDelayMs: 0,
+    clientFactory: createMockClient,
+    onMatch: () => {
+      matched = true;
+    }
+  });
+
+  mmRanked.start();
+  mmUnranked.start();
+  mmUltimate.start();
+
+  assert.equal(matched, false);
+
+  mmRanked.cancel();
+  mmUnranked.cancel();
+  mmUltimate.cancel();
+});
+
+test('createMatchmaker handles 3 players without double-matching and matches remaining pair with 4th', () => {
+  const subscribers = new Map();
+  function createMockClient() {
+    const handlers = {};
+    let topic = '';
+    return {
+      on(ev, fn) {
+        handlers[ev] = fn;
+      },
+      subscribe(t) {
+        topic = t;
+      },
+      connect() {
+        if (!subscribers.has(topic)) subscribers.set(topic, new Set());
+        subscribers.get(topic).add(this);
+        if (handlers.connect) handlers.connect();
+        if (handlers.subscribed) handlers.subscribed();
+      },
+      publish(t, payload) {
+        const set = subscribers.get(t);
+        if (!set) return false;
+        for (const sub of Array.from(set)) {
+          sub._deliver(t, payload);
+        }
+        return true;
+      },
+      _deliver(t, payload) {
+        if (handlers.message) handlers.message(t, payload);
+      },
+      close() {
+        const set = subscribers.get(topic);
+        if (set) set.delete(this);
+      }
+    };
+  }
+
+  const matches = {};
+  const make = (id, name) =>
+    Online.createMatchmaker({
+      variant: 'muehle',
+      ranked: false,
+      playerId: id,
+      playerName: name,
+      closeDelayMs: 0,
+      clientFactory: createMockClient,
+      onMatch: (m) => {
+        matches[id] = m;
+      }
+    });
+
+  const p1 = make('mm_1', 'Eins');
+  const p2 = make('mm_2', 'Zwei');
+  const p3 = make('mm_3', 'Drei');
+  p1.start();
+  p2.start();
+  p3.start();
+
+  // Exactly 2 players should have matched (p1 & p2); p3 waits cleanly
+  assert.equal(Object.keys(matches).length, 2);
+  assert.equal(matches.mm_1.roomCode, matches.mm_2.roomCode);
+  assert.equal(p3.getSnapshot().phase, 'searching');
+
+  // 4th player joins -> matches cleanly with p3
+  const p4 = make('mm_4', 'Vier');
+  p4.start();
+  assert.equal(Object.keys(matches).length, 4);
+  assert.equal(matches.mm_3.roomCode, matches.mm_4.roomCode);
+  assert.notEqual(matches.mm_1.roomCode, matches.mm_3.roomCode);
+
+  p1.cancel();
+  p2.cancel();
+  p3.cancel();
+  p4.cancel();
+});
+

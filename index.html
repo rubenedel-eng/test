@@ -10,7 +10,7 @@
   <meta id="themeColorMeta" name="theme-color" content="#161514" />
   <title>Spiele-Hub — Tic-Tac-Toe, Vier Gewinnt &amp; Mühle</title>
   <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9), Vier Gewinnt (7×6) oder Mühle gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261218o" />
+  <link rel="stylesheet" href="styles.css?v=20261219a" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -353,26 +353,34 @@
             <span id="lobbyEloRecord" class="lobby-elo-record">0 S · 0 U · 0 N</span>
           </div>
         </div>
+        <div class="field-group">
+          <label>Wertung</label>
+          <div class="variant-segmented" role="tablist" aria-label="Online Wertung">
+            <button id="onlineRankedBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-ranked="true">
+              <span class="variant-tab-title">Mit Rang</span>
+              <span class="variant-tab-sub">Elo zählt</span>
+            </button>
+            <button id="onlineUnrankedBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-ranked="false">
+              <span class="variant-tab-title">Ohne Rang</span>
+              <span class="variant-tab-sub">Kein Elo</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div id="lobbySetupPanels" class="lobby-panels">
         <div class="lobby-card">
           <div class="lobby-card-header">
+            <h3>Zufälliger Gegner</h3>
+            <span id="quickMatchVariantPill" class="role-pill role-neutral">Standard 3×3</span>
+          </div>
+          <button id="findRandomMatchBtn" class="btn btn-primary btn-full" type="button">Gegner suchen</button>
+        </div>
+
+        <div class="lobby-card">
+          <div class="lobby-card-header">
             <h3>Raum erstellen</h3>
             <span id="onlineHostRolePill" class="role-pill role-x">Du spielst X</span>
-          </div>
-          <div class="field-group">
-            <label>Wertung</label>
-            <div class="variant-segmented" role="tablist" aria-label="Online Wertung">
-              <button id="onlineRankedBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-ranked="true">
-                <span class="variant-tab-title">Mit Rang</span>
-                <span class="variant-tab-sub">Elo zählt</span>
-              </button>
-              <button id="onlineUnrankedBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-ranked="false">
-                <span class="variant-tab-title">Ohne Rang</span>
-                <span class="variant-tab-sub">Kein Elo</span>
-              </button>
-            </div>
           </div>
           <div class="settings-grid">
             <div id="onlineVariantField" class="field-group">
@@ -414,7 +422,7 @@
               </label>
             </div>
           </div>
-          <button id="createRoomBtn" class="btn btn-primary btn-full" type="button">Online-Raum erstellen</button>
+          <button id="createRoomBtn" class="btn btn-secondary btn-full" type="button">Online-Raum erstellen</button>
         </div>
 
         <div class="lobby-card">
@@ -448,6 +456,20 @@
           <span class="pulse-dot" aria-hidden="true"></span>
           <span id="onlineLobbyStatus" class="waiting-status">Warte auf Mitspieler...</span>
           <span id="waitingRankedBadge" class="role-pill role-neutral hidden">Mit Rang</span>
+        </div>
+
+        <div id="matchmakingMeta" class="mm-meta hidden">
+          <span id="matchmakingVariantLabel">Standard 3×3</span>
+          <span>·</span>
+          <span id="matchmakingTimer" class="mm-timer">0:00</span>
+        </div>
+
+        <div id="mmFallbackBox" class="mm-fallback hidden">
+          <p class="mm-fallback-text">Gerade ist niemand in der Suche.</p>
+          <div class="share-actions">
+            <button id="mmPlayBotBtn" class="btn btn-secondary" type="button">Gegen Bot spielen</button>
+            <button id="mmCreateRoomBtn" class="btn btn-secondary" type="button">Raum erstellen</button>
+          </div>
         </div>
 
         <div id="roomCodeSection" class="room-code-box hidden">
@@ -768,16 +790,16 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261218o"></script>
-  <script src="ultimate.js?v=20261218o"></script>
-  <script src="connect4.js?v=20261218o"></script>
-  <script src="muehle.js?v=20261218o"></script>
-  <script src="elo.js?v=20261218o"></script>
-  <script src="bot.js?v=20261218o"></script>
-  <script src="jsqr.min.js?v=20261218o"></script>
-  <script src="qr.js?v=20261218o"></script>
-  <script src="mqtt-ws.js?v=20261218o"></script>
-  <script src="online.js?v=20261218o"></script>
-  <script src="app.js?v=20261218o"></script>
+  <script src="game.js?v=20261219a"></script>
+  <script src="ultimate.js?v=20261219a"></script>
+  <script src="connect4.js?v=20261219a"></script>
+  <script src="muehle.js?v=20261219a"></script>
+  <script src="elo.js?v=20261219a"></script>
+  <script src="bot.js?v=20261219a"></script>
+  <script src="jsqr.min.js?v=20261219a"></script>
+  <script src="qr.js?v=20261219a"></script>
+  <script src="mqtt-ws.js?v=20261219a"></script>
+  <script src="online.js?v=20261219a"></script>
+  <script src="app.js?v=20261219a"></script>
 </body>
 </html>
