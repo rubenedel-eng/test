@@ -10,7 +10,7 @@
   <meta id="themeColorMeta" name="theme-color" content="#161514" />
   <title>Spiele-Hub — Tic-Tac-Toe, Vier Gewinnt &amp; Mühle</title>
   <meta name="description" content="Spiele Tic-Tac-Toe (Standard 3×3 & Ultimate 9×9), Vier Gewinnt (7×6) oder Mühle gegen Bots, lokal zu zweit oder online." />
-  <link rel="stylesheet" href="styles.css?v=20261219a" />
+  <link rel="stylesheet" href="styles.css?v=20261219b" />
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -338,32 +338,26 @@
 
     <!-- VIEW 2: ONLINE LOBBY -->
     <section id="onlineLobbyView" class="lobby-view hidden" aria-label="Online Multiplayer Lobby">
-      <div class="lobby-card">
-        <div class="lobby-profile-row">
-          <div class="field-group lobby-name-field">
-            <label for="onlineNameInput">Dein Spielername</label>
+      <div id="lobbyProfileCard" class="lobby-card lobby-profile-card">
+        <div class="field-group lobby-name-field">
+          <label for="onlineNameInput">Dein Spielername</label>
+          <div class="input-with-icon">
             <input id="onlineNameInput" type="text" maxlength="18" value="Spieler" placeholder="Dein Name" />
+            <svg class="input-trailing-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
           </div>
-          <div class="lobby-elo-box" aria-label="Dein Online-Elo">
-            <span class="lobby-elo-label">Online-Elo</span>
-            <div class="lobby-elo-main">
-              <strong id="lobbyEloValue">1200</strong>
-              <span id="lobbyEloRank" class="lobby-elo-rank">Amateur</span>
-            </div>
-            <span id="lobbyEloRecord" class="lobby-elo-record">0 S · 0 U · 0 N</span>
-          </div>
+        </div>
+        <div class="lobby-elo-inline" aria-label="Dein Online-Elo">
+          <span class="lobby-elo-inline-left">Online-Elo: <strong id="lobbyEloValue">1200</strong> (<span id="lobbyEloRank">Amateur</span>)</span>
+          <span id="lobbyEloRecord" class="lobby-elo-record">0 S · 0 U · 0 N</span>
         </div>
         <div class="field-group">
           <label>Wertung</label>
-          <div class="variant-segmented" role="tablist" aria-label="Online Wertung">
-            <button id="onlineRankedBtn" class="variant-tab active" type="button" role="tab" aria-selected="true" data-ranked="true">
-              <span class="variant-tab-title">Mit Rang</span>
-              <span class="variant-tab-sub">Elo zählt</span>
-            </button>
-            <button id="onlineUnrankedBtn" class="variant-tab" type="button" role="tab" aria-selected="false" data-ranked="false">
-              <span class="variant-tab-title">Ohne Rang</span>
-              <span class="variant-tab-sub">Kein Elo</span>
-            </button>
+          <div class="seg-pill-bar" role="tablist" aria-label="Online Wertung">
+            <button id="onlineRankedBtn" class="seg-pill-btn active" type="button" role="tab" aria-selected="true" data-ranked="true">Mit Rang · Elo zählt</button>
+            <button id="onlineUnrankedBtn" class="seg-pill-btn" type="button" role="tab" aria-selected="false" data-ranked="false">Ohne Rang · Kein Elo</button>
           </div>
         </div>
       </div>
@@ -372,7 +366,11 @@
         <div class="lobby-card">
           <div class="lobby-card-header">
             <h3>Zufälliger Gegner</h3>
-            <span id="quickMatchVariantPill" class="role-pill role-neutral">Standard 3×3</span>
+            <span id="quickMatchVariantPill" class="role-pill role-neutral hidden">Standard 3×3</span>
+          </div>
+          <div id="quickMatchVariantSeg" class="seg-pill-bar" role="tablist" aria-label="Variante für Zufallsmatch">
+            <button id="quickVariantClassicBtn" class="seg-pill-btn active" type="button" role="tab" aria-selected="true" data-variant="classic">Klassisch (3×3)</button>
+            <button id="quickVariantUltimateBtn" class="seg-pill-btn" type="button" role="tab" aria-selected="false" data-variant="ultimate">Ultimate (9×9)</button>
           </div>
           <button id="findRandomMatchBtn" class="btn btn-primary btn-full" type="button">Gegner suchen</button>
         </div>
@@ -382,7 +380,7 @@
             <h3>Raum erstellen</h3>
             <span id="onlineHostRolePill" class="role-pill role-x">Du spielst X</span>
           </div>
-          <div class="settings-grid">
+          <div class="lobby-form-stack">
             <div id="onlineVariantField" class="field-group">
               <label for="onlineVariantSelect">Variante</label>
               <select id="onlineVariantSelect">
@@ -415,14 +413,13 @@
                 <option value="random">Zufällig (Random)</option>
               </select>
             </div>
-            <div class="field-group checkbox-group">
-              <label class="checkbox-label" for="onlineAlternateStarterToggle">
-                <input id="onlineAlternateStarterToggle" type="checkbox" checked />
-                <span>Startspieler pro Runde wechseln</span>
-              </label>
-            </div>
+            <label class="switch-row" for="onlineAlternateStarterToggle">
+              <span>Startspieler pro Runde wechseln</span>
+              <input id="onlineAlternateStarterToggle" class="switch-input" type="checkbox" checked />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
           </div>
-          <button id="createRoomBtn" class="btn btn-secondary btn-full" type="button">Online-Raum erstellen</button>
+          <button id="createRoomBtn" class="btn btn-create-room btn-full" type="button">Online-Raum erstellen</button>
         </div>
 
         <div class="lobby-card">
@@ -790,16 +787,16 @@
     </div>
   </div>
 
-  <script src="game.js?v=20261219a"></script>
-  <script src="ultimate.js?v=20261219a"></script>
-  <script src="connect4.js?v=20261219a"></script>
-  <script src="muehle.js?v=20261219a"></script>
-  <script src="elo.js?v=20261219a"></script>
-  <script src="bot.js?v=20261219a"></script>
-  <script src="jsqr.min.js?v=20261219a"></script>
-  <script src="qr.js?v=20261219a"></script>
-  <script src="mqtt-ws.js?v=20261219a"></script>
-  <script src="online.js?v=20261219a"></script>
-  <script src="app.js?v=20261219a"></script>
+  <script src="game.js?v=20261219b"></script>
+  <script src="ultimate.js?v=20261219b"></script>
+  <script src="connect4.js?v=20261219b"></script>
+  <script src="muehle.js?v=20261219b"></script>
+  <script src="elo.js?v=20261219b"></script>
+  <script src="bot.js?v=20261219b"></script>
+  <script src="jsqr.min.js?v=20261219b"></script>
+  <script src="qr.js?v=20261219b"></script>
+  <script src="mqtt-ws.js?v=20261219b"></script>
+  <script src="online.js?v=20261219b"></script>
+  <script src="app.js?v=20261219b"></script>
 </body>
 </html>

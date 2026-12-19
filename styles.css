@@ -519,6 +519,14 @@ body {
   text-transform: uppercase;
 }
 
+.join-form input::placeholder {
+  font-family: inherit;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
 .join-form input:focus {
   outline: 2px solid var(--o-color);
   outline-offset: 1px;
@@ -3280,9 +3288,175 @@ kbd {
 }
 
 .lobby-elo-record {
-  font-size: 0.68rem;
+  font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.lobby-profile-card {
+  gap: 10px;
+}
+
+.input-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-icon input[type="text"] {
+  padding-right: 34px;
+}
+
+.input-trailing-icon {
+  position: absolute;
+  right: 11px;
+  color: var(--text-muted);
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.lobby-elo-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding: 2px 1px;
+}
+
+.lobby-elo-inline-left {
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby-elo-inline-left strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.seg-pill-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-pill-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.seg-pill-btn:hover:not(:disabled):not(.active) {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+
+.seg-pill-btn.active {
+  background: var(--o-color);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.seg-pill-btn:disabled,
+.lobby-profile-card.is-locked .input-with-icon input[type="text"]:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.lobby-profile-card.is-locked .seg-pill-bar {
+  opacity: 0.72;
+}
+
+.lobby-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  padding: 2px 0;
+}
+
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.switch-input:checked + .switch-track {
+  background: var(--o-color);
+  border-color: var(--o-color);
+}
+
+.switch-input:checked + .switch-track::after {
+  transform: translateX(17px);
+  background: #ffffff;
+}
+
+.switch-input:focus-visible + .switch-track {
+  outline: 2px solid var(--o-color);
+  outline-offset: 2px;
+}
+
+.btn-create-room {
+  background: var(--o-bg);
+  color: var(--text);
+  border: 1px solid var(--o-ring);
+}
+
+.btn-create-room:hover:not(:disabled) {
+  background: var(--o-ring);
 }
 
 .score-elo {

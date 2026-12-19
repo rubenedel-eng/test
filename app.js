@@ -109,11 +109,15 @@
     startBotGameBtn: document.getElementById('startBotGameBtn'),
 
     onlineLobbyView: document.getElementById('onlineLobbyView'),
+    lobbyProfileCard: document.getElementById('lobbyProfileCard'),
     onlineNameInput: document.getElementById('onlineNameInput'),
     lobbySetupPanels: document.getElementById('lobbySetupPanels'),
     onlineRankedBtn: document.getElementById('onlineRankedBtn'),
     onlineUnrankedBtn: document.getElementById('onlineUnrankedBtn'),
     quickMatchVariantPill: document.getElementById('quickMatchVariantPill'),
+    quickMatchVariantSeg: document.getElementById('quickMatchVariantSeg'),
+    quickVariantClassicBtn: document.getElementById('quickVariantClassicBtn'),
+    quickVariantUltimateBtn: document.getElementById('quickVariantUltimateBtn'),
     findRandomMatchBtn: document.getElementById('findRandomMatchBtn'),
     onlineVariantField: document.getElementById('onlineVariantField'),
     onlineVariantSelect: document.getElementById('onlineVariantSelect'),
@@ -239,6 +243,7 @@
     closeProfileSettingsBtn: document.getElementById('closeProfileSettingsBtn'),
     globalPlayerNameForm: document.getElementById('globalPlayerNameForm'),
     globalPlayerNameInput: document.getElementById('globalPlayerNameInput'),
+    saveGlobalNameBtn: document.getElementById('saveGlobalNameBtn'),
     globalNameHint: document.getElementById('globalNameHint'),
     profileEloValue: document.getElementById('profileEloValue'),
     profileEloDelta: document.getElementById('profileEloDelta'),
@@ -978,6 +983,20 @@
     return 'Standard 3×3';
   }
 
+  function isOnlineMatchLocked() {
+    return Boolean(
+      matchmaker ||
+        (onlineSession && (!onlineSnapshot || onlineSnapshot.phase !== 'error'))
+    );
+  }
+
+  function isLocalRoundActive() {
+    if (currentScreen !== 'local' && currentScreen !== 'bot') return false;
+    if (!localState) return false;
+    const over = Boolean(localState.winner || localState.isDraw || localState.matchWinner);
+    return !over && Array.isArray(localState.history) && localState.history.length > 0;
+  }
+
   function renderVariantSelector() {
     const isC4 = isConnect4Context();
     const isMuehle = isMuehleContext();
@@ -992,8 +1011,18 @@
     els.onlineVariantField.classList.toggle('hidden', isDisc);
     els.localVariantField.classList.toggle('hidden', isDisc);
 
+    if (els.quickMatchVariantSeg) {
+      els.quickMatchVariantSeg.classList.toggle('hidden', isDisc);
+    }
+    if (els.quickVariantClassicBtn && els.quickVariantUltimateBtn) {
+      els.quickVariantClassicBtn.classList.toggle('active', !isUltimate);
+      els.quickVariantClassicBtn.setAttribute('aria-selected', String(!isUltimate));
+      els.quickVariantUltimateBtn.classList.toggle('active', isUltimate);
+      els.quickVariantUltimateBtn.setAttribute('aria-selected', String(isUltimate));
+    }
     if (els.quickMatchVariantPill) {
       els.quickMatchVariantPill.textContent = getQuickMatchVariantLabel(getEffectiveVariant());
+      els.quickMatchVariantPill.classList.toggle('hidden', !isDisc);
     }
 
     if (isC4) {
@@ -1094,10 +1123,14 @@
     els.gameView.classList.toggle('hidden', !isGameScreen());
 
     els.backToMenuBtn.classList.toggle('hidden', currentScreen === 'game_select');
-    els.settingsToggleBtn.classList.toggle(
-      'hidden',
-      currentScreen !== 'local' && currentScreen !== 'bot'
-    );
+    const isLocalOrBot = currentScreen === 'local' || currentScreen === 'bot';
+    const localLocked = isLocalRoundActive();
+    els.settingsToggleBtn.classList.toggle('hidden', !isLocalOrBot);
+    els.settingsToggleBtn.disabled = localLocked;
+    if (localLocked && !els.settingsPanel.classList.contains('hidden')) {
+      els.settingsPanel.classList.add('hidden');
+      els.settingsToggleBtn.setAttribute('aria-expanded', 'false');
+    }
 
     const isBot = currentScreen === 'bot';
     els.playerXNameField.classList.toggle('hidden', isBot);
@@ -1192,16 +1225,24 @@
   function renderLobby() {
     if (currentScreen !== 'lobby') return;
 
+    const locked = isOnlineMatchLocked();
+    if (els.lobbyProfileCard) els.lobbyProfileCard.classList.toggle('is-locked', locked);
+    if (els.onlineNameInput) els.onlineNameInput.disabled = locked;
+
     const isRankedPref = prefs.onlineRanked !== false;
     if (els.onlineRankedBtn && els.onlineUnrankedBtn) {
       els.onlineRankedBtn.classList.toggle('active', isRankedPref);
       els.onlineRankedBtn.setAttribute('aria-selected', String(isRankedPref));
+      els.onlineRankedBtn.disabled = locked;
       els.onlineUnrankedBtn.classList.toggle('active', !isRankedPref);
       els.onlineUnrankedBtn.setAttribute('aria-selected', String(!isRankedPref));
+      els.onlineUnrankedBtn.disabled = locked;
     }
 
+    const isDisc = isConnect4Context() || isMuehleContext();
     if (els.quickMatchVariantPill) {
       els.quickMatchVariantPill.textContent = getQuickMatchVariantLabel(getEffectiveVariant());
+      els.quickMatchVariantPill.classList.toggle('hidden', !isDisc);
     }
 
     // Active random matchmaking queue state
@@ -2507,8 +2548,13 @@
 
   function openProfileSettings() {
     if (!els.profileSettingsModal) return;
+    const locked = isOnlineMatchLocked();
     if (els.globalPlayerNameInput) {
       els.globalPlayerNameInput.value = prefs.onlineName || prefs.botPlayerName || prefs.nameX || 'Spieler';
+      els.globalPlayerNameInput.disabled = locked;
+    }
+    if (els.saveGlobalNameBtn) {
+      els.saveGlobalNameBtn.disabled = locked;
     }
     if (els.globalNameHint) {
       if (globalNameHintTimer) {
@@ -2529,6 +2575,7 @@
   }
 
   function applyGlobalPlayerName(rawName, showFeedback = true) {
+    if (isOnlineMatchLocked()) return;
     const clean = String(rawName || '').trim().slice(0, 18) || 'Spieler';
     prefs.onlineName = clean;
     prefs.botPlayerName = clean;
@@ -3493,6 +3540,7 @@
 
     if (els.onlineRankedBtn) {
       els.onlineRankedBtn.addEventListener('click', () => {
+        if (isOnlineMatchLocked()) return;
         prefs.onlineRanked = true;
         savePrefs();
         renderLobby();
@@ -3501,9 +3549,28 @@
 
     if (els.onlineUnrankedBtn) {
       els.onlineUnrankedBtn.addEventListener('click', () => {
+        if (isOnlineMatchLocked()) return;
         prefs.onlineRanked = false;
         savePrefs();
         renderLobby();
+      });
+    }
+
+    if (els.quickVariantClassicBtn) {
+      els.quickVariantClassicBtn.addEventListener('click', () => {
+        if (isOnlineMatchLocked()) return;
+        prefs.variant = 'classic';
+        savePrefs();
+        renderVariantSelector();
+      });
+    }
+
+    if (els.quickVariantUltimateBtn) {
+      els.quickVariantUltimateBtn.addEventListener('click', () => {
+        if (isOnlineMatchLocked()) return;
+        prefs.variant = 'ultimate';
+        savePrefs();
+        renderVariantSelector();
       });
     }
 
@@ -3770,6 +3837,7 @@
     });
 
     els.settingsToggleBtn.addEventListener('click', () => {
+      if (isLocalRoundActive()) return;
       const isHidden = els.settingsPanel.classList.toggle('hidden');
       els.settingsToggleBtn.setAttribute('aria-expanded', String(!isHidden));
     });
